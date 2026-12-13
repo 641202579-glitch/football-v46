@@ -1,0 +1,272 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>足球大哥 V3 · 28联赛 大球 · 半场进球智能推荐</title>
+<link rel="stylesheet" href="./css/style.css" />
+</head>
+<body>
+<header class="topbar">
+<div class="topbar-inner">
+<div class="brand">
+<div class="brand-logo">⚽</div>
+<div>
+<div class="brand-title">足球大哥</div>
+<div class="brand-sub" id="subMeta">更新中...</div>
+</div>
+</div>
+<nav class="desktop-nav">
+<button class="nav-btn active" data-tab="today">🔥 今日推荐</button>
+<button class="nav-btn" data-tab="handbook">📖 联赛与球队库</button>
+<button class="nav-btn" data-tab="verify">📊 历史验证</button>
+</nav>
+<div style="display:flex;gap:8px;align-items:center;">
+<button class="icon-btn" id="refreshLiveBtn" title="联网实时拉取 28 大联赛最新完场比分、延期状态及 Bet365 / DraftKings 即时盘口">🔄 刷新赛果与即时盘</button>
+</div>
+</div>
+</header>
+<main class="container">
+<section id="tab-today">
+<div class="legend-bar">
+<span><b style="color:#e11d48;">🟥 完赛红卡 = 推荐命中（红单赢）</b> · <b style="color:#059669;">🟩 完赛绿卡 = 推荐未中（输）</b></span>
+<span>🎯 <b>单场唯一精准买入点模式</b>：每场仅推 <b style="color:#ea580c;">⚡ 上半场切入窗</b> 或 <b style="color:#7c3aed;">🚀 下半场切入窗</b>（不推整场、不重复）</span>
+</div>
+<div id="liveRadarPanel" class="live-radar-panel">
+<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
+<span style="font-weight:900;font-size:14.5px;color:#be123c;"><span class="live-dot"></span>📡 赛中实时监控雷达</span>
+<span id="liveRadarStatus" style="font-size:12px;color:var(--muted);">点击「开启实时监控」后每 45 秒自动巡检 28 联赛赛中射门/射正/角球/红牌，动态推送互攻买入方向与时间窗</span>
+</div>
+<div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+<button class="pill" id="liveRadarToggleBtn" onclick="toggleLiveMonitor()" style="border-color:#e11d48;color:#be123c;font-weight:800;">🔴 开启自动监控 (45s)</button>
+<button class="pill" id="liveRadarScanBtn" onclick="scanLiveMatchesNow(true)" style="font-weight:700;">📡 立即扫描赛中</button>
+</div>
+</div>
+<div id="liveRadarList" class="live-radar-grid" style="display:none;"></div>
+</div>
+<div id="yesterdayRecapStrip" style="margin-bottom:12px;"></div>
+<div class="kpi-grid" id="todayKpis"></div>
+<div class="filter-panel">
+<div class="quick-strip" id="todayQuickStrip">
+<span style="font-size:11.5px;font-weight:800;color:#881324;">⚡ 一键直达：</span>
+<button class="quick-chip active" data-qtier="PICK" onclick="quickPickTier('PICK')">🎯 每场唯一精准买入点</button>
+<button class="quick-chip" data-qtier="RES_S" onclick="quickPickTier('RES_S')">💎 S级双标签共振（最高胜率）</button>
+<button class="quick-chip" data-qtier="REC80" onclick="quickPickTier('REC80')">🔥 80分+ 核心大球</button>
+<button class="quick-chip" data-qtier="HTBRK" onclick="quickPickTier('HTBRK')">⚡ 仅看上半场破蛋</button>
+<button class="quick-chip" data-qtier="SHBRK" onclick="quickPickTier('SHBRK')">🚀 仅看下半场破门</button>
+<button class="quick-chip" data-qtier="LIVE_MOVE" onclick="quickPickTier('LIVE_MOVE')">📉 临场砸盘降水异动</button>
+<button class="quick-chip" onclick="switchTab('verify');setVerOutcome('LOSE');">❌ 一键查历史错单</button>
+</div>
+<div class="pill-row" id="todayDayPills"></div>
+<div class="pill-row" id="todayLeaguePills"></div>
+<div class="controls-row">
+<input class="input search-input" id="fxSearch" placeholder="搜索中文/英文队名或联赛（如 神户胜利船、广岛三箭、沙尔克、拜仁、利物浦）..." />
+<select class="select" id="tierFilter">
+<option value="PICK">🎯 每场唯一精准买入点（仅上半场 / 下半场切入窗 · 默认）</option>
+<option value="RES_S">💎 仅看 S级双标签共振（2+模板重叠 · 最高胜率）</option>
+<option value="REC">🔥 仅看 全场大球精选列表（≥76分）</option>
+<option value="REC80">🔥 仅看 80分以上（核心强推大球）</option>
+<option value="LIVE_MOVE">📉 仅看 临场砸盘/降水异动场次</option>
+<option value="REC70">🎯 仅看 76–79分（优质精选大球）</option>
+<option value="HTBRK">⚡ 仅看 上半场高概率精选（P(上半场) ≥ 80%）</option>
+<option value="SHBRK">🚀 仅看 下半场高概率精选（P(下半场) ≥ 85%）</option>
+<option value="ALL">显示全部比赛（含推荐+已屏蔽）</option>
+<option value="NO">🚫 仅看 不推荐 / 避雷屏蔽</option>
+</select>
+<select class="select" id="fxSort">
+<option value="time">⏱️ 待赛在前·按北京时间排序（已完赛置底）</option>
+<option value="score">🏆 按综合评分排序（待赛在前·已完赛置底）</option>
+<option value="odds">💰 按大2.5赔率从高到低（待赛在前·已完赛置底）</option>
+</select>
+</div>
+</div>
+<div class="match-list" id="matchList"></div>
+</section>
+<section id="tab-verify" class="hidden">
+<div class="panel" id="dec05RecapPanel" style="margin-bottom:14px;border:1.5px solid color-mix(in srgb, #e11d48 45%, var(--border));"></div>
+<div class="dual-rec-grid" style="margin-bottom:14px;">
+<div class="panel" style="margin-bottom:0;">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+<div>
+<div style="font-weight:800;font-size:15px;">📅 每日实战战绩复盘</div>
+<div style="font-size:11.5px;color:var(--muted);">按比赛日期汇总三大引擎红黑表现，点击某天可过滤下方明细</div>
+</div>
+<button class="pill" id="verDateResetBtn" style="font-size:11px;padding:3px 9px;display:none;" onclick="setVerDate('ALL')">显示全部日期</button>
+</div>
+<div id="verDailyBox" style="display:flex;flex-direction:column;gap:7px;"></div>
+</div>
+<div class="panel" style="margin-bottom:0;">
+<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+<div>
+<div style="font-weight:800;font-size:15px;" id="verLgBoardTitle">🏆 联赛红黑榜（当前引擎）</div>
+<div style="font-size:11.5px;color:var(--muted);">按胜率降序排列，红单王与踩坑联赛一眼可见，点击可筛选</div>
+</div>
+<button class="pill" id="verLgResetBtn" style="font-size:11px;padding:3px 9px;display:none;" onclick="pickVerLg('ALL')">显示全部联赛</button>
+</div>
+<div id="verLgSummary" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+</div>
+</div>
+<div class="panel" id="verTagLogicPanel" style="margin-bottom:14px;border:1px solid var(--primary-border);">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;cursor:pointer;" onclick="const b=document.getElementById('verTagLogicBody');const i=document.getElementById('verTagLogicIcon');const open=b.style.display!=='none';b.style.display=open?'none':'block';i.textContent=open?'展开讲解 ▾':'收起讲解 ▴';">
+<div>
+<span style="font-weight:800;font-size:15px;color:var(--fg);">📖 命中关键标签 · 每一项触发逻辑详解</span>
+<span style="font-size:11.5px;color:var(--muted);margin-left:8px;">V4 双半场概率模型（P1–P5 上半场 / M1–M5 下半场）+ 平赔结构分流实盘详解</span>
+</div>
+<button class="icon-btn" id="verTagLogicIcon" type="button" style="padding:4px 12px;font-size:11.5px;color:var(--primary);border-color:var(--primary-border);background:var(--primary-soft);">收起讲解 ▴</button>
+</div>
+<div id="verTagLogicBody" style="margin-top:12px;">
+<div style="display:grid;grid-template-columns:repeat(2,1fr);gap:12px;" class="dual-rec-grid">
+<div style="background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:13px 15px;">
+<div style="font-weight:800;font-size:13.5px;color:#ea580c;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">
+<span>⚡ 上半场概率模型引擎（P(上) ≥ 80%）</span>
+<span style="font-size:11px;font-weight:600;color:var(--muted);">前置排雷：非小球/非慢节奏闷局/5年半场率≥66%</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.55;">
+<div><b style="color:#c2410c;">P1 双半场概率模型（主门槛）：</b>综合全场大球隐含概率、主客半场历史基因与联赛基准，预测上半场破门概率 <b>P(上) ≥ 80%</b>（≥83.5% 或双半场同过直通 S 级共振）。</div>
+<div><b style="color:#c2410c;">P2 低平局结构：</b>欧赔平局隐含概率 <b>&lt; 22%</b>，机构不看好闷平，上半场率先打破僵局倾向显著。</div>
+<div><b style="color:#c2410c;">P3 深盘大球共识：</b>大2.5实时隐含概率 <b>≥ 65%</b>，全市场对高进球节奏达成强共识。</div>
+<div><b style="color:#c2410c;">P4 主客快热基因：</b>主客场历史半场破蛋率高于所属联赛均值 <b>+4% 以上</b>，球队开场进入状态极快。</div>
+<div><b style="color:#c2410c;">P5 临场砸盘降水：</b>赛前大球水位显著下调或隐含概率上升，触发 <b>+1.2%</b> 资金加权信号。</div>
+</div>
+</div>
+<div style="background:var(--bg);border:1px solid var(--border);border-radius:14px;padding:13px 15px;display:flex;flex-direction:column;justify-content:space-between;gap:10px;">
+<div>
+<div style="font-weight:800;font-size:13.5px;color:#6d28d9;margin-bottom:8px;display:flex;justify-content:space-between;align-items:center;">
+<span>🚀 下半场概率模型引擎（P(下) ≥ 85%）</span>
+<span style="font-size:11px;font-weight:600;color:var(--muted);">V4 概率模型 + 平赔分流 · 样本外 88.7%</span>
+</div>
+<div style="display:flex;flex-direction:column;gap:7px;font-size:12px;line-height:1.55;">
+<div><b style="color:#6d28d9;">M1 双半场概率模型（主门槛）：</b>综合盘口预期、主客下半场进球分布与体能拐点，预测下半场破门概率 <b>P(下) ≥ 85%</b>（≥88.5% 或双半场同过直通 S 级共振）。</div>
+<div><b style="color:#6d28d9;">M2 胶着后程爆发：</b>欧赔平局隐含概率 <b>≥ 22%</b>，上半场偏试探、易边后体能下滑更易在下半场集中破门。</div>
+<div><b style="color:#6d28d9;">M3 深盘大球支撑：</b>大2.5实时隐含概率 <b>≥ 63%</b>，全场高进球预期为下半场持续产出兜底。</div>
+<div><b style="color:#6d28d9;">M4 主客后程基因：</b>主客场历史下半场破门率高于联赛均值 <b>+4% 以上</b>，属于典型后程发力型对阵。</div>
+<div><b style="color:#6d28d9;">M5 临场资金砸大：</b>临场大球持续降水或升盘，触发 <b>+1.2%</b> 资金看多加权。</div>
+</div>
+</div>
+<div style="background:var(--primary-soft);border:1px solid var(--primary-border);border-radius:10px;padding:9px 12px;font-size:11.5px;color:var(--fg);line-height:1.55;">
+<b style="color:var(--primary-hover);">💡 实战复盘小贴士：</b>当一场比赛同时命中 <b>3个及以上标签</b>（如 <code>P1+P2+P3</code> 或 <code>M1+M2+M3</code>）或上下半场同时达标时，自动升级为 <b>💎 S 级共振</b>；每场唯一精准买入点会根据平局概率（22% 分水岭）自动二选一推荐最优半场切入窗。
+</div>
+</div>
+</div>
+</div>
+</div>
+<div class="panel" id="verAttrPanel" style="margin-bottom:14px;border:1px solid var(--border-strong);"></div>
+<div class="filter-panel">
+<div class="controls-row" style="justify-content:space-between;gap:10px;">
+<div id="verEnginePills" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+<div id="verLiveStats" class="num" style="display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;"></div>
+</div>
+<div class="controls-row" style="justify-content:space-between;padding-top:8px;border-top:1px dashed var(--border);gap:8px;">
+<div id="verOutcomePills" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
+<div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+<select class="select" id="verSubTier" style="font-size:12px;padding:5px 10px;">
+<option value="ALL">全部分段</option>
+<option value="REC80">🔥 仅看 80分+ 核心大</option>
+<option value="REC70">🎯 仅看 76–79分 精选大</option>
+</select>
+<select class="select" id="verLg" style="font-size:12px;padding:5px 10px;"><option value="ALL">全部联赛</option></select>
+</div>
+</div>
+</div>
+<div class="table-wrap">
+<table>
+<thead>
+<tr>
+<th>日期</th><th>联赛</th><th>对阵</th><th>引擎 / 等级</th><th>命中关键标签</th>
+<th>终盘大2.5 / 主盘</th><th>全场比分</th><th>半场 / 首球</th><th>推荐结果</th>
+</tr>
+</thead>
+<tbody id="verTbody"></tbody>
+</table>
+</div>
+</section>
+<section id="tab-handbook" class="hidden">
+<div class="panel" style="margin-bottom:14px;padding:14px 18px;">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+<div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+<button class="pill active" id="libModeLeagues" onclick="setLibSubView('LEAGUES')">📖 28联赛卡片手册</button>
+<button class="pill" id="libModeTeams" onclick="setLibSubView('TEAMS')">⭐ 全部球队星标与半全场排行</button>
+</div>
+<div style="display:flex;align-items:center;gap:8px;flex:1;max-width:440px;min-width:220px;">
+<input class="input" id="libQuickSearch" style="width:100%;padding:7px 12px;font-size:12.5px;" placeholder="🔍 搜联赛或球队直达（如 拜仁、德甲、利物浦）..." oninput="handleLibQuickSearch(this.value)" />
+</div>
+</div>
+</div>
+<div id="hbOverview">
+<div id="hbSyncBar" class="legend-bar" style="margin-bottom:12px;">
+<span id="hbSyncStatus">📅 定期更新机制：<b>每周一 06:00（北京时间）自动同步 28 大联赛实时积分榜</b> · 正在检测缓存状态...</span>
+<button class="icon-btn" id="hbSyncBtn" onclick="syncHandbookStandingsFromEspn(true)" style="border-color:var(--primary-border);color:var(--primary);font-weight:700;">🔄 立即更新全部 28 联赛实时数据</button>
+</div>
+<div class="handbook-grid" id="hbGrid"></div>
+</div>
+<div id="hbDetail" class="hidden"></div>
+<div id="hbTeamsView" class="hidden">
+<div class="filter-panel">
+<div class="pill-row" id="starLeaguePills"></div>
+<div class="controls-row">
+<input class="input search-input" id="starSearch" placeholder="搜索中文或英文球队名称..." />
+<select class="select" id="starTagFilter">
+<option value="EVERY">显示全部球队（含完整上/下半场进球率）</option>
+<option value="ALL">仅看重点星标 / 避雷球队</option>
+<option value="SUPER">⭐⭐ 全季双口径大球王</option>
+<option value="HOME">⭐ 主场硬大球</option>
+<option value="AWAY">⭐ 客场硬大球</option>
+<option value="DEEP">防深盘（仅适2.5/走地）</option>
+<option value="HOLE">🚫 大球黑洞（大红避雷）</option>
+</select>
+<select class="select" id="starSort">
+<option value="total">按总大球率排序</option>
+<option value="htAll">⚡ 按上半场进球率排序</option>
+<option value="htH">⚡ 按主场上半场进球率排序</option>
+<option value="shAll">🚀 按下半场进球率排序</option>
+<option value="shH">🚀 按主场下半场进球率排序</option>
+<option value="hOv">按主场2.5大球率排序</option>
+<option value="aOv">按客场2.5大球率排序</option>
+</select>
+</div>
+</div>
+<div class="table-wrap">
+<table class="compact-star-tbl">
+<colgroup>
+<col style="width:6%" />
+<col style="width:14%" />
+<col style="width:16%" />
+<col style="width:7%" />
+<col style="width:9%" />
+<col style="width:12%" />
+<col style="width:9%" />
+<col style="width:12%" />
+<col style="width:7.5%" />
+<col style="width:7.5%" />
+</colgroup>
+<thead>
+<tr>
+<th>联赛</th><th>球队</th><th>星标判定</th><th>总2.5</th>
+<th style="color:#c2410c;">⚡上半场%</th><th style="color:#c2410c;">⚡上(主/客)</th>
+<th style="color:#6d28d9;">🚀下半场%</th><th style="color:#6d28d9;">🚀下(主/客)</th>
+<th>主场2.5</th><th>客场2.5</th>
+</tr>
+</thead>
+<tbody id="starTbody"></tbody>
+</table>
+</div>
+</div>
+</section>
+</main>
+<div class="modal-backdrop" id="detailModal">
+<div class="modal" id="detailContent"></div>
+</div>
+<nav class="mobile-nav">
+<button class="mnav-btn active" data-tab="today"><span class="ico">🔥</span><span>今日推荐</span></button>
+<button class="mnav-btn" data-tab="handbook"><span class="ico">📖</span><span>联赛球队库</span></button>
+<button class="mnav-btn" data-tab="verify"><span class="ico">📊</span><span>历史验证</span></button>
+</nav>
+<script src="./js/data.js"></script>
+<script src="./js/engine.js"></script>
+<script src="./js/today.js"></script>
+<script src="./js/verify.js"></script>
+<script src="./js/handbook.js"></script>
+<script src="./js/radar.js"></script>
+</body>
+</html>
