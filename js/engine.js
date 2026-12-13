@@ -735,26 +735,69 @@ if (done && base.estLine != null) base.mRes = ouScore(tot, base.estLine);
 base.ev = null;
 return base;
 });
+const _BASE_TEAMS_SNAP = {};
+TEAMS_LIST.forEach(t => {
+_BASE_TEAMS_SNAP[t.lg + "|" + t.team] = { hOv: t.hOv, aOv: t.aOv, ov: t.ov, tag: t.tag || "" };
+});
+const _BASE_TM_HALF_SNAP = {};
+if (APP_DATA.tmHalfStats) {
+Object.keys(APP_DATA.tmHalfStats).forEach(k => {
+_BASE_TM_HALF_SNAP[k] = APP_DATA.tmHalfStats[k].slice();
+});
+}
 function runStrictRollingEval() {
 const roll = {};
+const halfRoll = {};
+const baseHalfMap = APP_DATA.tmHalfStats || (APP_DATA.tmHalfStats = {});
+Object.keys(_BASE_TM_HALF_SNAP).forEach(k => {
+baseHalfMap[k] = _BASE_TM_HALF_SNAP[k].slice();
+});
+TEAMS_LIST.forEach(t => {
+const snap = _BASE_TEAMS_SNAP[t.lg + "|" + t.team];
+if (snap) { t.hOv = snap.hOv; t.aOv = snap.aOv; t.ov = snap.ov; t.tag = snap.tag; }
+});
 const getRoll = (lg, tm) => {
 const k = lg + "|" + tm;
 if (!roll[k]) {
 const f = HA_FORM[k] || HA_FORM_CN[lg + "|" + cn(tm)] || null;
+const snap = _BASE_TEAMS_SNAP[k] || null;
 roll[k] = {
-hOv: f ? f[0] : null, hG: f ? f[1] : null, hN: f ? 10 : 0,
-aOv: f ? f[2] : null, aG: f ? f[3] : null, aN: f ? 10 : 0,
+hOv: f ? f[0] : (snap ? snap.hOv : null), hG: f ? f[1] : null, hN: (f || snap?.hOv != null) ? 10 : 0,
+aOv: f ? f[2] : (snap ? snap.aOv : null), aG: f ? f[3] : null, aN: (f || snap?.aOv != null) ? 10 : 0,
 dynGames: 0
 };
 }
 return roll[k];
 };
-const ordered = FIXTURES.slice().sort((a, b) => (a.bjDate + " " + a.bjClock).localeCompare(b.bjDate + " " + b.bjClock));
+const getHalfRoll = (lg, tm) => {
+const k = lg + "|" + tm;
+if (!halfRoll[k]) {
+const s = _BASE_TM_HALF_SNAP[k] || _lookupTmHalf(lg, tm);
+halfRoll[k] = {
+key: k,
+htH: s ? s[1] : null, htHN: s && s[1] != null ? 18 : 0,
+htA: s ? s[2] : null, htAN: s && s[2] != null ? 18 : 0,
+shH: s ? s[4] : null, shHN: s && s[4] != null ? 18 : 0,
+shA: s ? s[5] : null, shAN: s && s[5] != null ? 18 : 0,
+dynHalf: 0
+};
+}
+return halfRoll[k];
+};
+const seenBk = new Set();
+const poolAll = [];
+const srcArr = (typeof ALL_WEEK7 !== "undefined" && ALL_WEEK7.length) ? ALL_WEEK7 : FIXTURES;
+for (const m of srcArr) {
+if (!m || !m.bkKey || seenBk.has(m.bkKey)) continue;
+seenBk.add(m.bkKey);
+poolAll.push(m);
+}
+const ordered = poolAll.sort((a, b) => (a.bjDate + " " + a.bjClock).localeCompare(b.bjDate + " " + b.bjClock));
 for (const m of ordered) {
 const hr = getRoll(m.lg, m.home), ar = getRoll(m.lg, m.away);
 if (hr.hOv != null && ar.aOv != null) {
 const ovSc = (hr.hOv + ar.aOv) / 2.0;
-const avgG = (hr.hG + ar.aG) / 2.0;
+const avgG = (hr.hG != null && ar.aG != null) ? (hr.hG + ar.aG) / 2.0 : 2.75;
 const gSc = Math.max(0, Math.min(100, 55 + (avgG - 2.75) * 26));
 m.preForm = [+(0.70 * ovSc + 0.30 * gSc).toFixed(1), +hr.hOv.toFixed(1), +ar.aOv.toFixed(1)];
 }
@@ -774,13 +817,34 @@ m.ev = evaluateMatch(m);
 if (m.done && m.tot != null) {
 const ovVal = m.tot >= 3 ? 100 : 0;
 hr.hOv = hr.hN ? (hr.hOv * hr.hN + ovVal) / (hr.hN + 1) : ovVal;
-hr.hG  = hr.hN ? (hr.hG * hr.hN + m.tot) / (hr.hN + 1) : m.tot;
+hr.hG  = (hr.hN && hr.hG != null) ? (hr.hG * hr.hN + m.tot) / (hr.hN + 1) : m.tot;
 hr.hN++; hr.dynGames++;
 ar.aOv = ar.aN ? (ar.aOv * ar.aN + ovVal) / (ar.aN + 1) : ovVal;
-ar.aG  = ar.aN ? (ar.aG * ar.aN + m.tot) / (ar.aN + 1) : m.tot;
+ar.aG  = (ar.aN && ar.aG != null) ? (ar.aG * ar.aN + m.tot) / (ar.aN + 1) : m.tot;
 ar.aN++; ar.dynGames++;
+const hhr = getHalfRoll(m.lg, m.home), ahr = getHalfRoll(m.lg, m.away);
+if (m.htBreakHit != null) {
+const htVal = m.htBreakHit ? 100 : 0;
+hhr.htH = hhr.htHN ? (hhr.htH * hhr.htHN + htVal) / (hhr.htHN + 1) : htVal; hhr.htHN++; hhr.dynHalf++;
+ahr.htA = ahr.htAN ? (ahr.htA * ahr.htAN + htVal) / (ahr.htAN + 1) : htVal; ahr.htAN++; ahr.dynHalf++;
+}
+if (m.shHit != null) {
+const shVal = m.shHit ? 100 : 0;
+hhr.shH = hhr.shHN ? (hhr.shH * hhr.shHN + shVal) / (hhr.shHN + 1) : shVal; hhr.shHN++; hhr.dynHalf++;
+ahr.shA = ahr.shAN ? (ahr.shA * ahr.shAN + shVal) / (ahr.shAN + 1) : shVal; ahr.shAN++; ahr.dynHalf++;
 }
 }
+}
+Object.values(halfRoll).forEach(r => {
+if (!r.dynHalf) return;
+const htH = r.htH != null ? +r.htH.toFixed(1) : null;
+const htA = r.htA != null ? +r.htA.toFixed(1) : null;
+const htAll = (htH != null && htA != null) ? +((htH + htA) / 2).toFixed(1) : (htH ?? htA ?? 70.0);
+const shH = r.shH != null ? +r.shH.toFixed(1) : null;
+const shA = r.shA != null ? +r.shA.toFixed(1) : null;
+const shAll = (shH != null && shA != null) ? +((shH + shA) / 2).toFixed(1) : (shH ?? shA ?? 78.0);
+baseHalfMap[r.key] = [htAll, htH ?? htAll, htA ?? htAll, shAll, shH ?? shAll, shA ?? shAll];
+});
 TEAMS_LIST.forEach(t => {
 const r = roll[t.lg + "|" + t.team];
 if (!r || !r.dynGames) return;

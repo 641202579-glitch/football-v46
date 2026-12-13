@@ -1394,7 +1394,9 @@ addedFixtures++;
 try { localStorage.setItem(FT_CACHE_KEY, JSON.stringify(FT_LOCAL_CACHE)); } catch (e) {}
 if (addedFixtures > 0 || settledCount > 0) {
 rebuildRollingWindow(true);
+if (typeof runStrictRollingEval === "function") runStrictRollingEval();
 initTodayPills(); renderTodayKpis(); renderFixtures(); refreshVerifyAll();
+if (typeof renderStars === "function") renderStars();
 }
 return { addedFixtures, settledCount };
 }
@@ -1404,7 +1406,9 @@ const latestDay = getNowBjIso();
 if (latestDay !== _lastRollingBjDay) {
 _lastRollingBjDay = latestDay;
 rebuildRollingWindow(true);
+if (typeof runStrictRollingEval === "function") runStrictRollingEval();
 initTodayPills(); renderTodayKpis(); renderFixtures(); refreshVerifyAll();
+if (typeof renderStars === "function") renderStars();
 syncRollingWindowFromEspn().catch(() => {});
 }
 }
@@ -1499,7 +1503,9 @@ const batch = oddsTargets.slice(i, i + 8);
 const rs = await Promise.allSettled(batch.map(fetchOneEspnLive));
 oddsOk += rs.filter(r => r.status === "fulfilled" && r.value).length;
 }
+if (typeof runStrictRollingEval === "function") runStrictRollingEval();
 initTodayPills(); renderTodayKpis(); renderFixtures(); refreshVerifyAll();
+if (typeof renderStars === "function") renderStars();
 const now = new Date();
 const hmStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
 btn.textContent = `✅ 已同步 (${newAdded ? `+${newAdded}新赛 · ` : ""}${scoreSettled ? `+${scoreSettled}完场 · ` : ""}即时${oddsOk}场 · ${hmStr})`;
