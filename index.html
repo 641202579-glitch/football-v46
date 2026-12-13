@@ -2879,8 +2879,21 @@ function renderStars() {
 const q = document.getElementById("starSearch").value.trim().toLowerCase();
 const tf = document.getElementById("starTagFilter").value;
 const sf = document.getElementById("starSort").value;
+const ACTIVE_TM_BY_LG = {};
+Object.entries(APP_DATA.standings || {}).forEach(([lg, rows]) => {
+  if (Array.isArray(rows) && rows.length >= 6) {
+    const s = new Set();
+    rows.forEach(r => {
+      s.add(String(r[0] || "").toLowerCase());
+      s.add(String(cn(r[0]) || "").toLowerCase());
+    });
+    ACTIVE_TM_BY_LG[lg] = s;
+  }
+});
 let arr = TEAMS_LIST.filter(t => {
 if (starLg !== "ALL" && t.lg !== starLg) return false;
+const actSet = ACTIVE_TM_BY_LG[t.lg];
+if (actSet && !actSet.has(String(t.team || "").toLowerCase()) && !actSet.has(String(t.cn || "").toLowerCase())) return false;
 if (q && !(`${t.cn} ${t.team} ${t.lg} ${t.tag}`.toLowerCase().includes(q))) return false;
 if (tf === "ALL" && !t.tag) return false;
 if (tf === "SUPER" && !t.tag.includes("⭐⭐")) return false;
@@ -2941,8 +2954,8 @@ const htGEstH = ag.hG != null ? (ag.hG * 0.45).toFixed(1) : null;
 const htGEstA = ag.aG != null ? (ag.aG * 0.45).toFixed(1) : null;
 const shGEstH = ag.hG != null ? (ag.hG * 0.55).toFixed(1) : null;
 const shGEstA = ag.aG != null ? (ag.aG * 0.55).toFixed(1) : null;
-const htCell = hs ? `<div class="num" style="font-weight:800;color:${hs[0]>=76?'#ea580c':'inherit'}">${hs[0]}%</div><div class="num" style="font-size:10.5px;color:var(--muted);">主${hs[1]}%${htGEstH?`(${htGEstH}球)`:''} / 客${hs[2]}%${htGEstA?`(${htGEstA}球)`:''}</div>` : `<span style="color:var(--subtle)">-</span>`;
-const shCell = hs ? `<div class="num" style="font-weight:800;color:${hs[3]>=82?'#7c3aed':'inherit'}">${hs[3]}%</div><div class="num" style="font-size:10.5px;color:var(--muted);">主${hs[4]}%${shGEstH?`(${shGEstH}球)`:''} / 客${hs[5]}%${shGEstA?`(${shGEstA}球)`:''}</div>` : `<span style="color:var(--subtle)">-</span>`;
+const htCell = hs ? `<div class="num" style="font-weight:800;color:${hs[0]>=76?'#ea580c':'inherit'}">${hs[0]}%</div><div class="num" style="font-size:10px;color:var(--muted);white-space:nowrap;">主${Math.round(hs[1])}%${htGEstH?`·${htGEstH}`:''} / 客${Math.round(hs[2])}%${htGEstA?`·${htGEstA}`:''}</div>` : `<span style="color:var(--subtle)">-</span>`;
+const shCell = hs ? `<div class="num" style="font-weight:800;color:${hs[3]>=82?'#7c3aed':'inherit'}">${hs[3]}%</div><div class="num" style="font-size:10px;color:var(--muted);white-space:nowrap;">主${Math.round(hs[4])}%${shGEstH?`·${shGEstH}`:''} / 客${Math.round(hs[5])}%${shGEstA?`·${shGEstA}`:''}</div>` : `<span style="color:var(--subtle)">-</span>`;
 return `<tr class="${isPureHole?'row-danger':''}">
 <td><span class="lg-badge" style="${lgBadgeStyle(t.lg)}">${t.lg}</span></td>
 <td style="white-space:normal;"><span class="tm-cell tm-clickable" style="gap:5px;" title="点击查看 ${t.cn} 近期盘口、大小球与半全场记录" onclick="openTeamProfileModal('${t.lg}','${t.team.replace(/'/g,"\\'")}')">${crestHtml(t.team,"sm")}<span style="line-height:1.25;">${t.cn}</span></span></td>
