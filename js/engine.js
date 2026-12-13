@@ -1045,3 +1045,122 @@ const probTxt = hm.pSHPct != null ? `模型预测 下${hm.pSHPct}% / 上${hm.pHT
 return { half: "SH", grade: ev.shBreak?.grade || "A", isResonance: !!ev.shBreak?.isResonance, window: win, action: act, distTxt, effTxt, oddsTxt, probTxt };
 }
 }
+function computeDynamicEntryNodes(m, half = "HT") {
+const ev = m.ev || {};
+const hm = ev.halfModel || {};
+const hHalf = _lookupTmHalf(m.lg, m.home); // [htAll, htHome, htAway, shAll, shHome, shAway]
+const aHalf = _lookupTmHalf(m.lg, m.away);
+const hHt = hHalf ? hHalf[1] : null, aHt = aHalf ? aHalf[2] : null;
+const hSh = hHalf ? hHalf[4] : null, aSh = aHalf ? aHalf[5] : null;
+const htDist = (hHt != null && aHt != null) ? +((hHt + aHt) / 2).toFixed(1)
+  : (hHt != null ? hHt : (aHt != null ? aHt : (ev.v3?.ht5 != null ? +ev.v3.ht5.toFixed(1) : (hm.lgHtBase ?? 72.0))));
+const shDist = (hSh != null && aSh != null) ? +((hSh + aSh) / 2).toFixed(1)
+  : (hSh != null ? hSh : (aSh != null ? aSh : (hm.lgShBase ?? 79.0)));
+const hasStats = (m.hGF != null && m.aGA != null && m.aGF != null && m.hGA != null);
+const atkDef = hasStats ? +(((m.hGF + m.aGA) / 2) + ((m.aGF + m.hGA) / 2)).toFixed(2) : null;
+const sotSum = (m.hST != null && m.aST != null) ? +(m.hST + m.aST).toFixed(1) : null;
+const xgSum = (m.hXG != null && m.aXG != null) ? +(m.hXG + m.aXG).toFixed(2) : null;
+const o25Cur = m.live?.b365?.ouC?.[1] === 2.5 ? m.live.b365.ouC[0] : (m.live?.dk?.ouC?.[0] ?? m.aO ?? m.bO ?? null);
+const o25Open = m.live?.b365?.ouO?.[1] === 2.5 ? m.live.b365.ouO[0] : (m.live?.dk?.ouO?.[0] ?? m.bO ?? null);
+const o25Drop = (o25Open != null && o25Cur != null) ? +(o25Open - o25Cur).toFixed(2) : 0;
+const dpPct = m.dp != null ? +(m.dp * 100).toFixed(1) : 0;
+const pDrawPct = hm.pDrawPct;
+const estLine = m.estLine ?? 2.5;
+
+// 1. 球队进球时间分布偏移（快热提前，慢热推迟）
+let distShift = 0;
+if (half === "HT") {
+  if (htDist >= 80) distShift = -4;
+  else if (htDist >= 75) distShift = -2;
+  else if (htDist <= 68) distShift = 4;
+  else if (htDist <= 71) distShift = 2;
+} else {
+  if (shDist >= 85) distShift = -4;
+  else if (shDist >= 80) distShift = -2;
+  else if (shDist <= 73) distShift = 4;
+  else if (shDist <= 76) distShift = 2;
+}
+// 2. 本场攻防数据偏移
+let statShift = 0;
+if ((atkDef != null && atkDef >= 3.2) || (xgSum != null && xgSum >= 3.1) || (sotSum != null && sotSum >= 11.0)) statShift = -3;
+else if ((atkDef != null && atkDef >= 2.85) || (xgSum != null && xgSum >= 2.75)) statShift = -1;
+else if ((atkDef != null && atkDef <= 2.35) || (sotSum != null && sotSum <= 7.5)) statShift = 3;
+// 3. 本场赔率与临场异动偏移
+let oddsShift = 0;
+if ((o25Cur != null && o25Cur <= 1.50) || estLine >= 3.25) oddsShift -= 2;
+else if (o25Cur != null && o25Cur >= 1.85) oddsShift += 2;
+if (o25Drop >= 0.04 || dpPct >= 1.2) oddsShift -= 2;
+else if (o25Drop <= -0.04 || dpPct <= -1.2) oddsShift += 3;
+if (half === "HT" && pDrawPct != null && pDrawPct < 20) oddsShift -= 1;
+
+const baseProbPct = half === "HT" ? (hm.pHTPct ?? htDist) : (hm.pSHPct ?? shDist);
+const p0 = Math.max(0.55, Math.min(0.95, baseProbPct / 100));
+const lamHalf = -Math.log(1 - p0);
+
+const distSummary = half === "HT"
+  ? `主客上半场分布 ${htDist}%` + (hHt != null && aHt != null ? `（主${hHt}% / 客${aHt}%）` : "")
+  : `主客下半场分布 ${shDist}%` + (hSh != null && aSh != null ? `（主${hSh}% / 客${aSh}%）` : "");
+const statSummary = atkDef != null
+  ? `攻防预期 ${atkDef}球` + (xgSum != null ? ` · xG ${xgSum}` : "") + (sotSum != null ? ` · 射正 ${sotSum}` : "")
+  : `主盘预期 ${estLine}球`;
+const oddsSummary = (o25Cur != null ? `大2.5 @${o25Cur}` : `盘口 ${estLine}`)
+  + (o25Drop >= 0.04 || dpPct >= 1.2 ? ` · 临场降水↓${Math.abs(o25Drop).toFixed(2)}` : (o25Drop <= -0.04 || dpPct <= -1.2 ? ` · 临场升水↑${Math.abs(o25Drop).toFixed(2)}` : " · 水位平稳"))
+  + (pDrawPct != null ? ` · 平率${pDrawPct}%` : "");
+
+const nodes = [];
+if (half === "HT") {
+  const t1 = Math.max(13, Math.min(26, Math.round(20 + distShift + statShift + oddsShift)));
+  const calcHt = (t) => {
+    const remFrac = Math.max(0.18, (47 - t) / 47);
+    const pCond = 1 - Math.exp(-lamHalf * remFrac);
+    const pct = +(pCond * 100).toFixed(1);
+    const fairOdds = +(1 / pCond).toFixed(2);
+    return { t, pct, fairOdds };
+  };
+  const n1 = calcHt(t1);
+  nodes.push({
+    ...n1,
+    primary: true,
+    lbl: `⭐ ${n1.t}' 核心买点（仍0:0）`,
+    desc: t1 <= 17 ? "快热+强攻/降水局，提前卡位防早球" : (t1 >= 23 ? "节奏偏稳/防慢热，耐心等高水切入" : "分布与赔率均衡，黄金盈亏比切入窗")
+  });
+  if (t1 <= 22) {
+    const t2 = Math.min(31, t1 + 7);
+    const n2 = calcHt(t2);
+    nodes.push({
+      ...n2,
+      primary: false,
+      lbl: `🔥 ${n2.t}' 高赔补仓点（仍0:0）`,
+      desc: "若首点未破门，借半场前高水搏补时破蛋"
+    });
+  }
+} else {
+  const t1 = Math.max(51, Math.min(66, Math.round(58 + distShift + statShift + oddsShift)));
+  const calcSh = (t) => {
+    const elapsedSh = Math.max(0, t - 45);
+    const remFrac = Math.max(0.18, (48 - elapsedSh) / 48);
+    const pCond = 1 - Math.exp(-lamHalf * remFrac);
+    const pct = +(pCond * 100).toFixed(1);
+    const fairOdds = +(1 / pCond).toFixed(2);
+    return { t, pct, fairOdds };
+  };
+  const n1 = calcSh(t1);
+  nodes.push({
+    ...n1,
+    primary: true,
+    lbl: `⭐ ${n1.t}' 核心买点（下半场0球）`,
+    desc: t1 <= 55 ? "后程高产+深盘压制，易边尽早切入" : (t1 >= 63 ? "等体能拐点后段，博高水精准一击" : "体能下滑+换人窗口，稳健上车点")
+  });
+  if (t1 <= 61) {
+    const t2 = Math.min(73, t1 + 8);
+    const n2 = calcSh(t2);
+    nodes.push({
+      ...n2,
+      primary: false,
+      lbl: `🔥 ${n2.t}' 末段高赔点（下半场0球）`,
+      desc: "尾盘体能枯竭+压上反击，高盈亏比切入"
+    });
+  }
+}
+return { half, baseProbPct: +baseProbPct.toFixed(1), nodes, distSummary, statSummary, oddsSummary };
+}

@@ -609,31 +609,53 @@ return `初盘 2.5: <b>${fmtDec(co.ouO[0])} | 2.5球 | ${fmtDec(co.ouO[2])}</b>$
 <div style="font-size:13px;font-weight:800;margin-top:2px;">${ev.isRec ? (m.estLine >= 3.75 ? '⚠️ 超深盘赔率低，仅宜走地等降盘' : '✅ 全场大球达标，可跟踪大球') : (ev.htBreak?.isHtBreak ? '⚡ 半场进球达标，盯 15\'–25\' 仍0:0上车' : '🚫 已屏蔽·不推荐出手')}</div>
 </div>
 </div>` : ''}
-${ev.htBreak?.isHtBreak ? `<div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:linear-gradient(135deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#9a3412;">
-<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-<span style="font-weight:900;font-size:13.5px;color:#c2410c;">⏱️ 上半场进球 · 滚球最佳买入时间节点（命中：${ev.htBreak.tip}）</span>
-<span class="${ev.htBreak.tier==='HOT'?'ht-brk-hot':'ht-brk-warm'}">${ev.htBreak.label}</span>
-</div>
-<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(115px,1fr));gap:6px;font-size:11.5px;">
-${[
-{ t:0,  lbl:"0' 开场",       sub:"胜率81% · 平衡≥<b>1.23</b>" },
-{ t:15, lbl:"15' 仍0:0",     sub:"胜率69% · 平衡≥<b>1.44</b>" },
-{ t:20, lbl:"⭐20' 黄金点",  sub:"胜率64% · 平衡≥<b>1.57</b>" },
-{ t:25, lbl:"🔥25' 高盈亏比", sub:"胜率56% · 平衡≥<b>1.79</b>" },
-{ t:30, lbl:"30' 博补时",    sub:"胜率48% · 平衡≥<b>2.09</b>" }
-].map(n => {
+${(() => {
+const hasHt = !!ev.htBreak?.isHtBreak;
+const hasSh = !!ev.shBreak?.isShBreak;
+if (!hasHt && !hasSh) return "";
+const best = getBestSingleEntry(m);
+const targetHalf = best ? best.half : (hasHt ? "HT" : "SH");
+const dyn = computeDynamicEntryNodes(m, targetHalf);
+const isHt = (targetHalf === "HT");
+const brkObj = isHt ? ev.htBreak : ev.shBreak;
+const themeBg = isHt ? "linear-gradient(135deg,#fff7ed,#ffedd5)" : "linear-gradient(135deg,#f5f3ff,#ede9fe)";
+const themeBorder = isHt ? "#fb923c" : "#8b5cf6";
+const themeCol = isHt ? "#9a3412" : "#5b21b6";
+const titleCol = isHt ? "#c2410c" : "#6d28d9";
 const fm = m.htFirstMin;
-const isHitSlot = (m.done && fm != null && fm > n.t && n.t >= 15);
-const isEarly0 = (m.done && fm != null && n.t === 0);
-const redStyle = (isHitSlot || isEarly0)
-? 'background:#fff1f2;padding:6px 8px;border-radius:8px;border:2px solid #e11d48;color:#be123c;'
-: (n.t===20 ? 'background:#fff1f2;padding:6px 8px;border-radius:8px;border:1.5px solid #fda4af;color:#be123c;' : 'background:#fff;padding:6px 8px;border-radius:8px;border:1px solid #fed7aa;');
-const hitBadge = isHitSlot ? `<div style="margin-top:2px;font-weight:900;color:#e11d48;">🔴 第${fm}'红单</div>` : (isEarly0 ? `<div style="margin-top:2px;font-weight:800;color:#e11d48;">✅ 第${fm}'破门</div>` : '');
-return `<div style="${redStyle}"><div><b>${n.lbl}</b></div><div style="color:${(isHitSlot||isEarly0)?'#be123c':'#64748b'};">${n.sub}</div>${hitBadge}</div>`;
-}).join("")}
-</div>
-<div style="font-size:11px;color:#9a3412;margin-top:6px;">💡 实盘口诀：只要比赛踢到对应分钟仍为 0:0，且实盘「上半场大0.5球」赔率 <b>高于平衡赔率</b>，即为正收益(+EV)买点；<b>20'–25' 仍0:0</b> 综合上车率与利润最稳。</div>
-</div>` : ""}
+const cardsHtml = dyn.nodes.map(n => {
+  const isHitSlot = isHt && m.done && fm != null && fm > n.t;
+  const cardStyle = isHitSlot
+    ? "background:#fff1f2;padding:9px 11px;border-radius:10px;border:2px solid #e11d48;color:#be123c;"
+    : (n.primary
+      ? `background:#fff1f2;padding:9px 11px;border-radius:10px;border:1.5px solid ${isHt ? '#f43f5e' : '#7c3aed'};color:${isHt ? '#be123c' : '#5b21b6'};`
+      : `background:#fff;padding:9px 11px;border-radius:10px;border:1px solid ${isHt ? '#fed7aa' : '#ddd6fe'};color:#334155;`);
+  const hitBadge = isHitSlot ? `<div style="margin-top:4px;font-weight:900;color:#e11d48;">🔴 第${fm}'破门红单</div>` : "";
+  return `<div style="${cardStyle}">
+    <div style="display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+      <b style="font-size:13px;">${n.lbl}</b>
+      <span class="num" style="font-size:12px;font-weight:800;">动态胜率 <b>${n.pct}%</b> · 平衡赔率 ≥ <b>${n.fairOdds.toFixed(2)}</b></span>
+    </div>
+    <div style="font-size:11.5px;margin-top:3px;opacity:0.9;">${n.desc}</div>
+    ${hitBadge}
+  </div>`;
+}).join("");
+return `<div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:${themeBg};border:1.5px solid ${themeBorder};color:${themeCol};">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
+    <span style="font-weight:900;font-size:13.5px;color:${titleCol};">⏱️ ${isHt ? '上半场' : '下半场'}进球 · 本场专属滚球买点（预测 ${dyn.baseProbPct}% · 命中：${brkObj.tip}）</span>
+    <span class="${isHt && brkObj.tier==='HOT' ? 'ht-brk-hot' : 'ht-brk-warm'}">${brkObj.label}</span>
+  </div>
+  <div style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11.5px;margin-bottom:9px;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.65);">
+    <span>📊 <b>时间分布：</b>${dyn.distSummary}</span>
+    <span>⚔️ <b>本场攻防：</b>${dyn.statSummary}</span>
+    <span>💰 <b>赔率动向：</b>${dyn.oddsSummary}</span>
+  </div>
+  <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;">
+    ${cardsHtml}
+  </div>
+  <div style="font-size:11px;color:${themeCol};margin-top:7px;">💡 动态计算依据：结合本场主客半场进球时间分布、攻防/xG与实时盘口赔率精选 ${dyn.nodes.length} 个买点；踢到对应分钟仍无球且滚球「${isHt ? '上半场' : '下半场'}大0.5」水位 <b>高于平衡赔率</b> 即为正收益(+EV)切入时机。</div>
+</div>`;
+})()}
 <div id="inplayEvalBox" class="sim-box" style="border:1.5px solid var(--primary-border);background:linear-gradient(180deg, color-mix(in srgb, var(--primary-soft) 40%, var(--surface)) 0%, var(--bg) 100%);margin-top:12px;">
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
 <div>
