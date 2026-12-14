@@ -170,8 +170,12 @@ const fmTag = (m.done && fm != null)
 ? `<span style="background:#e11d48;color:#fff;font-weight:800;padding:1px 8px;border-radius:999px;font-size:11px;">🔴 符合滚球买点 · 第${fm}'破门红单</span>`
 : `<span style="background:#f59e0b;color:#fff;font-weight:800;padding:1px 8px;border-radius:999px;font-size:11px;">⚡ 第${fm}'早球破门（赛前红单）</span>`)
 : `<span style="font-size:11px;color:#c2410c;font-weight:700;">命中：${ev.htBreak.tip}</span>`;
+const _lp = (window.LEAGUE_LIVE_PROFILES || {})[m.lg];
+const _htBuyTxt = _lp
+  ? `<b>${_lp.htRecWin} 仍0:0</b>（${_lp.htRecLine} · 0.75满水${_lp.htFull075?.minMean ?? '-'}'破蛋${_lp.htFull075?.hitPct ?? '-'}%）`
+  : (ev.htBreak.tier==='HOT' ? '<b>15\'–20\' 仍0:0</b>（赔率≥1.57黄金上车）｜<b>25\' 仍0:0</b>（≥1.79高盈亏比）' : '<b>20\'–25\' 仍0:0</b>（赔率≥1.75上车）｜<b>30\' 仍0:0</b>（≥2.10博补时）');
 return `<div style="${boxSty}">
-<span><b>⏱️ 滚球半场进球买入点：</b>${ev.htBreak.tier==='HOT' ? '<b>15\'–20\' 仍0:0</b>（赔率≥1.57黄金上车）｜<b>25\' 仍0:0</b>（≥1.79高盈亏比）' : '<b>20\'–25\' 仍0:0</b>（赔率≥1.75上车）｜<b>30\' 仍0:0</b>（≥2.10博补时）'}</span>
+<span><b>⏱️ 滚球半场进球买入点：</b>${_htBuyTxt}</span>
 ${fmTag}
 </div>`;
 })() : ""}

@@ -919,18 +919,18 @@ const getNowBjIso = () => new Date(Date.now() + 8 * 3600 * 1000).toISOString().s
 const shiftBjIso = (baseIso, deltaDays) => new Date(new Date(baseIso + "T00:00:00Z").getTime() + deltaDays * 86400000).toISOString().slice(0, 10);
 const FX_PAIR_SET = new Set(FIXTURES.map(x => `${x.lg}|${x.bjDate}|${x.home}|${x.away}`));
 const FX_CN_PAIR_SET = new Set(FIXTURES.map(x => `${x.lg}|${x.bjDate}|${cn(x.home)}|${cn(x.away)}`));
-let NOW_BJ_ISO = getNowBjIso();
-let YESTERDAY_BJ_ISO = shiftBjIso(NOW_BJ_ISO, -1);
-let PLUS3_BJ_ISO = shiftBjIso(NOW_BJ_ISO, 3);
-let WEEK7_MAX_ISO = shiftBjIso(NOW_BJ_ISO, 7);
-let WEEK7_EXTRA = [];
-let ALL_WEEK7 = [];
-let ALL_BY_IDX = {};
-let TODAY_POOL = [];
-let TODAY_WINDOW_DATES = [];
-let TODAY_DATES = [];
-let ACTIVE_TODAY_DAY = "ALL";
-let curDay = "ALL";
+var NOW_BJ_ISO = getNowBjIso();
+var YESTERDAY_BJ_ISO = shiftBjIso(NOW_BJ_ISO, -1);
+var PLUS3_BJ_ISO = shiftBjIso(NOW_BJ_ISO, 3);
+var WEEK7_MAX_ISO = shiftBjIso(NOW_BJ_ISO, 7);
+var WEEK7_EXTRA = [];
+var ALL_WEEK7 = [];
+var ALL_BY_IDX = {};
+var TODAY_POOL = [];
+var TODAY_WINDOW_DATES = [];
+var TODAY_DATES = [];
+var ACTIVE_TODAY_DAY = "ALL";
+var curDay = "ALL";
 function buildWeek7Extra() {
 const _seenNextCn = new Set();
 const _nextSorted = APP_DATA.next
@@ -1030,6 +1030,49 @@ if (k.startsWith(prefix) && cn(k.slice(prefix.length)) === targetCn) return map[
 }
 return null;
 }
+function _lookupTeamPeak(lg, tm) {
+const map = (window.TEAM_TIME_PROFILES || {})[lg];
+if (!map || !tm) return null;
+const cnName = (typeof cn === "function") ? cn(tm) : tm;
+const v = map[cnName] || map[tm] || null;
+return typeof v === "string" ? v : (v && v.peak ? v.peak : null);
+}
+function _peakShift(peak, half) {
+if (!peak) return 0;
+if (half === "HT") {
+  if (peak === "0-15'" || peak === "16-30'") return -2;
+  if (peak === "61-75'" || peak === "76-90+'") return 2;
+  return 0;
+} else {
+  if (peak === "46-60'") return -3;
+  if (peak === "76-90+'") return 2;
+  return 0;
+}
+}
+function _leagueAnchorMin(lg, half) {
+const lp = (window.LEAGUE_LIVE_PROFILES || {})[lg];
+if (!lp) return { base: half === "HT" ? 20 : 58, lp: null, lineHint: half === "HT" ? "上半场大0.5" : "下半场大0.5", hitHint: "" };
+if (half === "HT") {
+  const h075 = lp.htFull075, h10 = lp.htFull10;
+  if (h075 && h075.hitPct >= 62) {
+    return { base: Math.max(12, Math.min(24, Math.round(h075.minMean))), lp, lineHint: "半场大0.75(满水)/0.5", hitHint: `${lg}0.75满水破蛋${h075.hitPct}%` };
+  }
+  if (h10 && h10.hitPct >= 68 && h10.minMean >= 6) {
+    return { base: Math.max(10, Math.min(20, Math.round(h10.minMean) + 2)), lp, lineHint: "半场大1.0(满水)转0.75", hitHint: `${lg}1.0满水破蛋${h10.hitPct}%` };
+  }
+  const b = (h075 && h075.minMean < 14) ? 22 : 24;
+  return { base: b, lp, lineHint: "半场大0.5(高水)", hitHint: `${lg}31-45+'占${(lp.bucketPct||[])[2] ?? '-'}%` };
+} else {
+  const bp = lp.bucketPct || [];
+  if (bp[5] >= 24.5) {
+    return { base: 63, lp, lineHint: "滚球大0.75/0.5", hitHint: `${lg}76-90+'占${bp[5]}%` };
+  }
+  if (bp[4] >= 17.5 && bp[4] >= (bp[5] || 0) - 3) {
+    return { base: 57, lp, lineHint: "滚球再进1球(0.75满水)", hitHint: `${lg}61-75'占${bp[4]}%` };
+  }
+  return { base: 54, lp, lineHint: "下半场大0.5/0.75", hitHint: `${lg}46-75'占${((bp[3]||0)+(bp[4]||0)).toFixed(1)}%` };
+}
+}
 function getBestSingleEntry(m) {
 const ev = m.ev || {};
 const isHt = !!ev.htBreak?.isHtBreak;
@@ -1083,30 +1126,38 @@ const oddsTxt = oddsTrend === "DROP"
 : (oddsTrend === "SLIGHT_DROP" ? `小幅降水↓${Math.abs(o25Drop).toFixed(2)}`
 : (oddsTrend === "RISE" ? `临场升水↑${Math.abs(o25Drop).toFixed(2)}`
 : (o25Cur != null ? `大2.5稳在${o25Cur}` : "盘口平稳")));
+const hPeak = _lookupTeamPeak(m.lg, m.home);
+const aPeak = _lookupTeamPeak(m.lg, m.away);
+const peakTag = (hPeak || aPeak) ? ` · 峰[${hPeak||'-'}/${aPeak||'-'}]` : "";
+const anchor = _leagueAnchorMin(m.lg, half);
+const pShift = Math.round((_peakShift(hPeak, half) + _peakShift(aPeak, half)) / 2);
+let mShift = 0;
+if (oddsTrend === "DROP" || oddsTrend === "SLIGHT_DROP") mShift -= 2;
+else if (oddsTrend === "RISE") mShift += 3;
+if (effLevel === "HIGH") mShift -= 2;
+else if (effLevel === "LOW") mShift += 2;
 if (half === "HT") {
-let win = "上半场 19'–25'";
-let act = "0:0 且水位升至 ≥1.82 切入【上半场大0.5】";
-if ((htDist >= 78 || effLevel === "HIGH") && (oddsTrend === "DROP" || oddsTrend === "SLIGHT_DROP")) {
-win = "上半场 14'–19'";
-act = "高分布+攻防高对冲+降水，0:0 达 ≥1.75 提前切入【上半场大0.5】";
-} else if (oddsTrend === "RISE" || effLevel === "LOW" || htDist < 72) {
-win = "上半场 25'–31'";
-act = "耐心等 0:0 水位拉高至 ≥1.95 再切入【上半场大0.5】";
-}
+if (htDist >= 78) mShift -= 2;
+else if (htDist < 72) mShift += 2;
+const tStart = Math.max(10, Math.min(28, anchor.base + pShift + mShift));
+const tEnd = Math.min(35, tStart + 7);
+const win = `上半场 ${tStart}'–${tEnd}'` + (anchor.lp ? ` · ${anchor.lineHint}` : "");
+const act = anchor.lp
+  ? `0:0 至 ${tStart}'–${tEnd}' 切入【${anchor.lineHint}】（${anchor.hitHint}）`
+  : (tStart <= 17 ? "高分布+降水，0:0 达 ≥1.75 提前切入【上半场大0.5】" : "0:0 且水位升至 ≥1.85 切入【上半场大0.5】");
 const probTxt = hm.pHTPct != null ? `模型预测 上${hm.pHTPct}% / 下${hm.pSHPct ?? '-'}%` + (pDrawPct != null ? ` · 平率${pDrawPct}%` : "") : distTxt;
-return { half: "HT", grade: ev.htBreak?.grade || "A", isResonance: !!ev.htBreak?.isResonance, window: win, action: act, distTxt, effTxt, oddsTxt, probTxt };
+return { half: "HT", grade: ev.htBreak?.grade || "A", isResonance: !!ev.htBreak?.isResonance, window: win, action: act, distTxt: distTxt + peakTag, effTxt, oddsTxt, probTxt };
 } else {
-let win = "下半场 57'–63'";
-let act = "下半场僵局/0球时，水位 ≥1.80 切入【下半场大0.5】";
-if ((shDist >= 82 || effLevel === "HIGH") && (oddsTrend === "DROP" || oddsTrend === "SLIGHT_DROP")) {
-win = "下半场 51'–57'";
-act = "下半场高产+攻防对冲强+降水，易边未破门直接切入【下半场大0.5】";
-} else if (oddsTrend === "RISE" || effLevel === "LOW" || shDist < 76) {
-win = "下半场 64'–70'";
-act = "等体能拐点后段，水位升至 ≥1.92 精准切入【下半场大0.5】";
-}
+if (shDist >= 82) mShift -= 2;
+else if (shDist < 76) mShift += 2;
+const tStart = Math.max(49, Math.min(68, anchor.base + pShift + mShift));
+const tEnd = Math.min(78, tStart + 8);
+const win = `下半场 ${tStart}'–${tEnd}'` + (anchor.lp ? ` · ${anchor.lineHint}` : "");
+const act = anchor.lp
+  ? `下半场僵局至 ${tStart}'–${tEnd}' 切入【${anchor.lineHint}】（${anchor.hitHint}）`
+  : (tStart <= 55 ? "下半场高产+降水，易边未破门直接切入【下半场大0.5】" : "等体能拐点后段，水位升至 ≥1.85 切入【下半场大0.5】");
 const probTxt = hm.pSHPct != null ? `模型预测 下${hm.pSHPct}% / 上${hm.pHTPct ?? '-'}%` + (pDrawPct != null ? ` · 平率${pDrawPct}%` : "") : distTxt;
-return { half: "SH", grade: ev.shBreak?.grade || "A", isResonance: !!ev.shBreak?.isResonance, window: win, action: act, distTxt, effTxt, oddsTxt, probTxt };
+return { half: "SH", grade: ev.shBreak?.grade || "A", isResonance: !!ev.shBreak?.isResonance, window: win, action: act, distTxt: distTxt + peakTag, effTxt, oddsTxt, probTxt };
 }
 }
 function computeDynamicEntryNodes(m, half = "HT") {
@@ -1161,19 +1212,25 @@ const baseProbPct = half === "HT" ? (hm.pHTPct ?? htDist) : (hm.pSHPct ?? shDist
 const p0 = Math.max(0.55, Math.min(0.95, baseProbPct / 100));
 const lamHalf = -Math.log(1 - p0);
 
-const distSummary = half === "HT"
+const hPeakD = _lookupTeamPeak(m.lg, m.home);
+const aPeakD = _lookupTeamPeak(m.lg, m.away);
+const peakShiftD = Math.round((_peakShift(hPeakD, half) + _peakShift(aPeakD, half)) / 2);
+const anchorD = _leagueAnchorMin(m.lg, half);
+
+const distSummary = (half === "HT"
   ? `主客上半场分布 ${htDist}%` + (hHt != null && aHt != null ? `（主${hHt}% / 客${aHt}%）` : "")
-  : `主客下半场分布 ${shDist}%` + (hSh != null && aSh != null ? `（主${hSh}% / 客${aSh}%）` : "");
+  : `主客下半场分布 ${shDist}%` + (hSh != null && aSh != null ? `（主${hSh}% / 客${aSh}%）` : ""))
+  + ((hPeakD || aPeakD) ? ` · 高产峰[${hPeakD||'-'}/${aPeakD||'-'}]` : "");
 const statSummary = atkDef != null
   ? `攻防预期 ${atkDef}球` + (xgSum != null ? ` · xG ${xgSum}` : "") + (sotSum != null ? ` · 射正 ${sotSum}` : "")
   : `主盘预期 ${estLine}球`;
 const oddsSummary = (o25Cur != null ? `大2.5 @${o25Cur}` : `盘口 ${estLine}`)
   + (o25Drop >= 0.04 || dpPct >= 1.2 ? ` · 临场降水↓${Math.abs(o25Drop).toFixed(2)}` : (o25Drop <= -0.04 || dpPct <= -1.2 ? ` · 临场升水↑${Math.abs(o25Drop).toFixed(2)}` : " · 水位平稳"))
-  + (pDrawPct != null ? ` · 平率${pDrawPct}%` : "");
+  + (anchorD.hitHint ? ` · ${anchorD.hitHint}` : (pDrawPct != null ? ` · 平率${pDrawPct}%` : ""));
 
 const nodes = [];
 if (half === "HT") {
-  const t1 = Math.max(13, Math.min(26, Math.round(20 + distShift + statShift + oddsShift)));
+  const t1 = Math.max(10, Math.min(28, Math.round(anchorD.base + peakShiftD + distShift + statShift + oddsShift)));
   const calcHt = (t) => {
     const remFrac = Math.max(0.18, (47 - t) / 47);
     const pCond = 1 - Math.exp(-lamHalf * remFrac);
@@ -1185,21 +1242,21 @@ if (half === "HT") {
   nodes.push({
     ...n1,
     primary: true,
-    lbl: `⭐ ${n1.t}' 核心买点（仍0:0）`,
-    desc: t1 <= 17 ? "快热+强攻/降水局，提前卡位防早球" : (t1 >= 23 ? "节奏偏稳/防慢热，耐心等高水切入" : "分布与赔率均衡，黄金盈亏比切入窗")
+    lbl: `⭐ ${n1.t}' 核心买点（${anchorD.lineHint}）`,
+    desc: anchorD.hitHint ? `基于${anchorD.hitHint}与主客时段分布精准校准` : (t1 <= 17 ? "快热+强攻/降水局，提前卡位防早球" : "分布与赔率均衡，黄金盈亏比切入窗")
   });
-  if (t1 <= 22) {
-    const t2 = Math.min(31, t1 + 7);
+  if (t1 <= 24) {
+    const t2 = Math.min(33, t1 + 7);
     const n2 = calcHt(t2);
     nodes.push({
       ...n2,
       primary: false,
-      lbl: `🔥 ${n2.t}' 高赔补仓点（仍0:0）`,
+      lbl: `🔥 ${n2.t}' 高赔补仓点（半场大0.5）`,
       desc: "若首点未破门，借半场前高水搏补时破蛋"
     });
   }
 } else {
-  const t1 = Math.max(51, Math.min(66, Math.round(58 + distShift + statShift + oddsShift)));
+  const t1 = Math.max(49, Math.min(68, Math.round(anchorD.base + peakShiftD + distShift + statShift + oddsShift)));
   const calcSh = (t) => {
     const elapsedSh = Math.max(0, t - 45);
     const remFrac = Math.max(0.18, (48 - elapsedSh) / 48);
@@ -1212,16 +1269,16 @@ if (half === "HT") {
   nodes.push({
     ...n1,
     primary: true,
-    lbl: `⭐ ${n1.t}' 核心买点（下半场0球）`,
-    desc: t1 <= 55 ? "后程高产+深盘压制，易边尽早切入" : (t1 >= 63 ? "等体能拐点后段，博高水精准一击" : "体能下滑+换人窗口，稳健上车点")
+    lbl: `⭐ ${n1.t}' 核心买点（${anchorD.lineHint}）`,
+    desc: anchorD.hitHint ? `基于${anchorD.hitHint}与主客末段分布精准校准` : (t1 <= 55 ? "后程高产+深盘压制，易边尽早切入" : "体能下滑+换人窗口，稳健上车点")
   });
-  if (t1 <= 61) {
-    const t2 = Math.min(73, t1 + 8);
+  if (t1 <= 65) {
+    const t2 = Math.min(76, t1 + 8);
     const n2 = calcSh(t2);
     nodes.push({
       ...n2,
       primary: false,
-      lbl: `🔥 ${n2.t}' 末段高赔点（下半场0球）`,
+      lbl: `🔥 ${n2.t}' 末段高赔点（滚球大0.5）`,
       desc: "尾盘体能枯竭+压上反击，高盈亏比切入"
     });
   }
