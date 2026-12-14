@@ -1,11 +1,170 @@
+function isPosTeam(lg, tmCn) {
+  if (!lg || !tmCn) return false;
+  const k = lg + "|" + tmCn;
+  if (window.TEAM_LADDER_KINGS?.[k]) return true;
+  const t28 = window.TEAM_28LG_TAGS?.[k]?.c;
+  if (t28 === "AMBUSH" || t28 === "HTHIGH" || t28 === "BOTH") return true;
+  if (window.TEAM_DUAL_TAGS?.[k]?.c === "HT2") return true;
+  return false;
+}
+function isAttackTagTeam(lg, tmCn) {
+  if (!lg || !tmCn) return false;
+  const k = lg + "|" + tmCn;
+  const t28 = window.TEAM_28LG_TAGS?.[k]?.c;
+  if (t28 === "AMBUSH" || t28 === "HTHIGH" || t28 === "BOTH") return true;
+  if (window.TEAM_DUAL_TAGS?.[k]?.c === "HT2") return true;
+  return false;
+}
+function getKingConfirmInfo(m) {
+  if (!m) return { isKing: false, isConfirmed: false, isDualTag: false, isBothPos: false, reasons: [] };
+  const hk = !!window.TEAM_LADDER_KINGS?.[m.lg + "|" + m.homeCn];
+  const ak = !!window.TEAM_LADDER_KINGS?.[m.lg + "|" + m.awayCn];
+  const isKing = hk || ak;
+  const isDualTag = (hk && isAttackTagTeam(m.lg, m.homeCn)) || (ak && isAttackTagTeam(m.lg, m.awayCn));
+  const isBothPos = isPosTeam(m.lg, m.homeCn) && isPosTeam(m.lg, m.awayCn);
+  const reasons = [];
+  if (isKing) {
+    if (isDualTag) reasons.push("单队双标共振");
+    if (isBothPos) reasons.push("双队对攻");
+    if (m.ev?.htBreak?.isHtBreak) reasons.push("V4上半场引擎认可");
+    else if (m.ev?.isRec) reasons.push("V3大球引擎认可");
+    const ps = typeof getPrematchStructureSignals === "function" ? getPrematchStructureSignals(m) : null;
+    if (ps) {
+      if (ps.drawOdds != null && ps.drawOdds >= 3.90) reasons.push(`高平赔@${ps.drawOdds.toFixed(2)}`);
+      if (ps.ahAbs != null && ps.ahAbs >= 1.0) reasons.push(`深盘让球${ps.ahAbs.toFixed(2)}`);
+      if (m.dp != null && m.dp >= 0.008) reasons.push(`赛前升盘降水+${(m.dp*100).toFixed(1)}%`);
+    }
+  }
+  return { isKing, isConfirmed: isKing && reasons.length > 0, isDualTag, isBothPos, reasons };
+}
+function getValueGemInfo(m) {
+if (!m || !m.ev || m.ev.htBreak?.isHtBreak) return null;
+const lg = m.lg;
+if (["希超","西乙","土超"].includes(lg)) {
+  return { group: "G1", title: "💎 漏网价值补选 · 半场大 1.0 满水（单笔）", win: "开场 0'–6' 仍 0:0", line: "半场大 1.0（港水≥0.95 / 欧赔≥1.95）", stat: "破蛋70.1% · 实盘ROI +4.94%" };
+}
+if (["挪超","苏超","比甲","奥甲"].includes(lg)) {
+  return { group: "G2", title: "💎 漏网价值补选 · 半场大 1.0 满水", win: "开场 3'–10' 仍 0:0", line: "半场大 1.0（港水≥0.95 / 欧赔≥1.95）", stat: "破蛋75.1% · 实盘ROI +4.05%" };
+}
+if (["荷甲","荷乙","德甲","美职联","印尼超","澳超"].includes(lg)) {
+  return { group: "G3", title: "💎 漏网价值补选 · 全场大 2.0 满水", win: "上半场 21'–35' 仍 0:0", line: "全场大 2.0（港水≥0.95 / 欧赔≥1.95）", stat: "下半场破蛋80.6% · 实盘ROI +3.78%" };
+}
+return null;
+}
+function getLeagueLadderBadgeHtml(lg) {
+if (typeof window.LEAGUE_LADDER_TAGS === "undefined" || !lg) return "";
+const tag = window.LEAGUE_LADDER_TAGS[lg];
+if (!tag) return "";
+const sty = tag.c === "SINGLE"
+  ? "background:#ecfdf5;color:#047857;border:1px solid #6ee7b7;"
+  : (tag.c === "AVOID"
+    ? "background:#f1f5f9;color:#475569;border:1px solid #cbd5e1;"
+    : (tag.c === "LADDER2"
+      ? "background:#fffbeb;color:#b45309;border:1px solid #fcd34d;"
+      : "background:#fef2f2;color:#b91c1c;border:1px solid #fca5a5;"));
+return `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;${sty}" title="${tag.d}">${tag.t}</span>`;
+}
+function getTeam28LgBadgeHtml(lg, tmCn) {
+if (!lg || !tmCn) return "";
+let html = "";
+if (typeof window.TEAM_LADDER_KINGS !== "undefined") {
+  const ktag = window.TEAM_LADDER_KINGS[lg + "|" + tmCn];
+  if (ktag) {
+    const ksty = ktag.c === "K3"
+      ? "background:linear-gradient(90deg,#fef3c7,#fde68a);color:#92400e;border:1px solid #f59e0b;"
+      : "background:#e0f2fe;color:#0369a1;border:1px solid #38bdf8;";
+    html += `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:900;white-space:nowrap;${ksty}" title="${ktag.d}">${ktag.t}</span>`;
+  }
+}
+if (typeof window.TEAM_28LG_TAGS !== "undefined") {
+  const tag = window.TEAM_28LG_TAGS[lg + "|" + tmCn];
+  if (tag) {
+    const styMap = {
+      BOTH: "background:#fff1f2;color:#be123c;border:1px solid #fb7185;",
+      FAST: "background:#fff7ed;color:#c2410c;border:1px solid #fb923c;",
+      AMBUSH: "background:#fefce8;color:#a16207;border:1px solid #eab308;",
+      SHKING: "background:#f5f3ff;color:#6d28d9;border:1px solid #a78bfa;",
+      HTHIGH: "background:#ecfeff;color:#0e7490;border:1px solid #22d3ee;"
+    };
+    html += `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;${styMap[tag.c]||''}" title="${tag.d}">${tag.t}</span>`;
+  }
+}
+if (typeof window.TEAM_DUAL_TAGS !== "undefined") {
+  const dtag = window.TEAM_DUAL_TAGS[lg + "|" + tmCn];
+  if (dtag) {
+    const dsty = dtag.c === "HT2"
+      ? "background:#fef3c7;color:#b45309;border:1px solid #f59e0b;"
+      : "background:#ede9fe;color:#5b21b6;border:1px solid #a78bfa;";
+    html += `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;${dsty}" title="${dtag.d}">${dtag.t}</span>`;
+  }
+}
+return html;
+}
+function getTeamBuyBadgeHtml(side, lg, tmCn) {
+let out = getTeam28LgBadgeHtml(lg, tmCn);
+if (typeof TEAM_BUY_TAGS === "undefined" || !tmCn) return out;
+const info = TEAM_BUY_TAGS[side + "|" + lg + "|" + tmCn];
+if (!info || !info.tags || !info.tags.length) return out;
+const clsMap = {
+  W20: "background:#fef3c7;color:#b45309;border:1px solid #f59e0b;",
+  W30: "background:#ffe4e6;color:#be123c;border:1px solid #fda4af;",
+  W60: "background:#f3e8ff;color:#6b21a8;border:1px solid #d8b4fe;",
+  W75: "background:#e0f2fe;color:#0369a1;border:1px solid #7dd3fc;"
+};
+out += info.tags.map(t => `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;${clsMap[t.c]||''}" title="${t.d}">${t.t}</span>`).join("");
+return out;
+}
+
+function getMatchupWindowData(m) {
+if (typeof TEAM_BUY_TAGS === "undefined") return null;
+const ah = (m.ah != null && !isNaN(m.ah)) ? Number(m.ah) : null;
+let mtLabel = "", hRole = "E", aRole = "E";
+if (ah != null) {
+  if (ah >= 1.0) { mtLabel = "主让深盘(≥1.0)"; hRole = "S"; aRole = "W"; }
+  else if (ah >= 0.25) { mtLabel = "主让浅盘"; hRole = ah >= 0.75 ? "S" : "E"; aRole = ah >= 0.75 ? "W" : "E"; }
+  else if (ah > -0.25) { mtLabel = "平手焦灼"; hRole = "E"; aRole = "E"; }
+  else if (ah > -1.0) { mtLabel = "客让浅盘"; hRole = ah <= -0.75 ? "W" : "E"; aRole = ah <= -0.75 ? "S" : "E"; }
+  else { mtLabel = "客让深盘(≥1.0)"; hRole = "W"; aRole = "S"; }
+}
+const hInfo = TEAM_BUY_TAGS["H|" + m.lg + "|" + m.homeCn];
+const aInfo = TEAM_BUY_TAGS["A|" + m.lg + "|" + m.awayCn];
+const hR = hInfo?.roles?.[hRole];
+const aR = aInfo?.roles?.[aRole];
+const fmtRole = (who, roleCode, r) => {
+  if (!r) return "";
+  const rn = roleCode === "S" ? "强势" : (roleCode === "W" ? "受让" : "均势");
+  const pts = [`20'-30':${r.g20}%`, `30'-45':${r.g30}%`, `60'-75':${r.g60}%`, `75'-90':${r.g75}%`];
+  if (r.p20 != null && r.p20 >= 60) pts.push(`20'0-0破蛋${r.p20}%`);
+  if (r.p30 != null && r.p30 >= 75) pts.push(`30'0-0压哨${r.p30}%`);
+  return `<b>${who}(${rn}·${r.n}场)</b>: ${pts.join(" / ")}`;
+};
+const parts = [fmtRole("主", hRole, hR), fmtRole("客", aRole, aR)].filter(Boolean);
+const hTags = hInfo?.tags || [], aTags = aInfo?.tags || [];
+const tips = [];
+if (hTags.some(t=>t.c==="W20") || aTags.some(t=>t.c==="W20")) tips.push("⚡20'-30'破蛋");
+if (hTags.some(t=>t.c==="W30") || aTags.some(t=>t.c==="W30")) tips.push("🎯30'-45'压哨");
+if (hTags.some(t=>t.c==="W60") || aTags.some(t=>t.c==="W60")) tips.push("🔥60'-75'发力");
+if (hTags.some(t=>t.c==="W75") || aTags.some(t=>t.c==="W75")) tips.push("⏱️75'-90'绝杀");
+if (!parts.length && !tips.length) return null;
+return { mtLabel, tips, parts };
+}
+function getMatchupWindowHtml(m) {
+const mw = getMatchupWindowData(m);
+if (!mw) return "";
+return `<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background:#f8fafc;border:1px solid #e2e8f0;font-size:11px;color:#334155;display:flex;flex-direction:column;gap:3px;">
+  <div><b>🏷️ ${mw.mtLabel ? `${mw.mtLabel} · ` : ""}四段窗口：</b>${mw.tips.length ? `<span style="color:#be123c;font-weight:800;">${mw.tips.join(" · ")}</span>` : "常规分段节奏"}</div>
+  ${mw.parts.length ? `<div style="color:#475569;font-size:10.5px;">${mw.parts.join(" ｜ ")}</div>` : ""}
+</div>`;
+}
+
 function matchCardHtml(m, mode = "") {
 const ev = m.ev;
 const isHtMode = (mode === "HT");
 const isShMode = (mode === "SH");
-const hBadge = ev.hIsStar ? `<span class="star-chip chip-gold">⭐主场硬大球</span>` : (ev.hIsHole ? `<span class="star-chip chip-red">🚫主场黑洞</span>` : (m.hTag.includes("防深盘") ? `<span class="star-chip chip-gold">防深盘</span>` : ""));
-const aBadge = ev.aIsStar ? `<span class="star-chip chip-gold">⭐客场硬大球</span>` : (ev.aIsHole ? `<span class="star-chip chip-red">🚫客场黑洞</span>` : "");
+const hBadge = (ev.hIsStar ? `<span class="star-chip chip-gold">⭐主场硬大球</span>` : (ev.hIsHole ? `<span class="star-chip chip-red">🚫主场黑洞</span>` : (m.hTag.includes("防深盘") ? `<span class="star-chip chip-gold">防深盘</span>` : ""))) + getTeamBuyBadgeHtml("H", m.lg, m.homeCn);
+const aBadge = (ev.aIsStar ? `<span class="star-chip chip-gold">⭐客场硬大球</span>` : (ev.aIsHole ? `<span class="star-chip chip-red">🚫客场黑洞</span>` : "")) + getTeamBuyBadgeHtml("A", m.lg, m.awayCn);
 const activeReasons = ev.reasons;
-const topReasons = activeReasons.slice(0, 4).map(r => `<span class="r-pill r-${r.type}">${r.pts>0?'+':''}${r.pts} ${r.text}</span>`).join("");
+const topReasons = activeReasons.slice(0, 2).map(r => `<span class="r-pill r-${r.type}">${r.pts>0?'+':''}${r.pts} ${r.text}</span>`).join("");
 let resCls = "";
 let bigFtBanner = "";
 if (m.done) {
@@ -77,11 +236,6 @@ oddsRow = `
 <span style="text-align:center;border-left:1px solid var(--border);">即时盘（<b class="mv-up">红↑涨</b> <b class="mv-down">绿↓跌</b>）</span>
 </div>
 <div class="om-row">
-<div class="om-mk"><span>欧盘 1X2</span><small>主/平/客 · ${co.euSrc}</small></div>
-<div class="om-tri"><span>${fmtDec(co.euO[0])}</span><span>${fmtDec(co.euO[1])}</span><span>${fmtDec(co.euO[2])}</span></div>
-<div class="om-tri">${euCurHtml}</div>
-</div>
-<div class="om-row">
 <div class="om-mk"><span>亚盘让球</span><small>主/盘/客 · ${co.ahSrc}</small></div>
 <div class="om-tri"><span>${fmtDec(co.ahO[0])}</span><span class="om-mid">${fmtAh(co.ahO[1])}</span><span>${fmtDec(co.ahO[2])}</span></div>
 <div class="om-tri">${ahCurHtml}</div>
@@ -127,6 +281,7 @@ return `
 <span class="num">京 ${m.bjTime}</span>
 ${ev.htBreak?.isHtBreak ? `<span class="${ev.htBreak.tier==='HOT'?'ht-brk-hot':'ht-brk-warm'}" title="上半场概率模型依据：${ev.htBreak.tip}">${ev.htBreak.label}${ev.htBreak.prob!=null?` ${ev.htBreak.prob}%`:""}</span>` : ""}
 ${ev.shBreak?.isShBreak ? `<span class="sh-brk-hot" title="下半场概率模型依据：${ev.shBreak.tip}">${ev.shBreak.label}${ev.shBreak.prob!=null?` ${ev.shBreak.prob}%`:""}</span>` : ""}
+${(() => { const kc = getKingConfirmInfo(m); return kc.isConfirmed ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1px solid #34d399;white-space:nowrap;" title="王牌初筛+临场双重确认：${kc.reasons.join(' + ')}">✅ 王牌双重确认</span>` : ""; })()}
 ${m.ref ? `<span>👨‍⚖️ ${m.ref}</span>` : ""}
 ${liveTag}
 </div>
@@ -135,14 +290,12 @@ ${liveTag}
 <div class="mc-main">
 <div class="teams-box">
 <div class="team-row">
-${crestHtml(m.home)}
 <span class="venue-tag venue-h">主</span>
 <span class="team-name">${m.homeCn}</span>
 ${m.hRk?`<span class="rank-tag" title="${m.lg}当前积分榜第${m.hRk}名">第${m.hRk}名</span>`:""}
 ${hBadge}
 </div>
 <div class="team-row">
-${crestHtml(m.away)}
 <span class="venue-tag venue-a">客</span>
 <span class="team-name">${m.awayCn}</span>
 ${m.aRk?`<span class="rank-tag" title="${m.lg}当前积分榜第${m.aRk}名">第${m.aRk}名</span>`:""}
@@ -154,31 +307,6 @@ ${scoreBoxHtml}
 ${bigFtBanner}
 ${oddsRow}
 <div class="reason-row">${topReasons}</div>
-${(isShMode && ev.shBreak?.isShBreak) ? `<div style="margin-top:8px;padding:6px 10px;border-radius:8px;background:#f5f3ff;border:1px solid #c4b5fd;font-size:11.5px;color:#5b21b6;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;">
-<span><b>🚀 下半场滚球追球点：</b>60'已≥2球再进1球率76.7%（68'–75'赔率≥1.80上车）｜若主场强队半场0:1落后必反扑（本季91.7%）</span>
-<span style="font-size:11px;color:#6d28d9;font-weight:700;">命中：${ev.shBreak.tip}</span>
-</div>` : ""}
-${(!isShMode && ev.htBreak?.isHtBreak) ? (() => {
-const fm = m.htFirstMin;
-const buyMin = ev.htBreak.tier === 'HOT' ? 15 : 20;
-const hitLiveBuy = (m.done && fm != null && fm > buyMin);
-const boxSty = hitLiveBuy
-? 'margin-top:8px;padding:6px 10px;border-radius:8px;background:#fff1f2;border:1.5px solid #e11d48;font-size:11.5px;color:#be123c;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;'
-: 'margin-top:8px;padding:6px 10px;border-radius:8px;background:#fff7ed;border:1px solid #fdba74;font-size:11.5px;color:#9a3412;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;';
-const fmTag = (m.done && fm != null)
-? (hitLiveBuy
-? `<span style="background:#e11d48;color:#fff;font-weight:800;padding:1px 8px;border-radius:999px;font-size:11px;">🔴 符合滚球买点 · 第${fm}'破门红单</span>`
-: `<span style="background:#f59e0b;color:#fff;font-weight:800;padding:1px 8px;border-radius:999px;font-size:11px;">⚡ 第${fm}'早球破门（赛前红单）</span>`)
-: `<span style="font-size:11px;color:#c2410c;font-weight:700;">命中：${ev.htBreak.tip}</span>`;
-const _lp = (window.LEAGUE_LIVE_PROFILES || {})[m.lg];
-const _htBuyTxt = _lp
-  ? `<b>${_lp.htRecWin} 仍0:0</b>（${_lp.htRecLine} · 0.75满水${_lp.htFull075?.minMean ?? '-'}'破蛋${_lp.htFull075?.hitPct ?? '-'}%）`
-  : (ev.htBreak.tier==='HOT' ? '<b>15\'–20\' 仍0:0</b>（赔率≥1.57黄金上车）｜<b>25\' 仍0:0</b>（≥1.79高盈亏比）' : '<b>20\'–25\' 仍0:0</b>（赔率≥1.75上车）｜<b>30\' 仍0:0</b>（≥2.10博补时）');
-return `<div style="${boxSty}">
-<span><b>⏱️ 滚球半场进球买入点：</b>${_htBuyTxt}</span>
-${fmTag}
-</div>`;
-})() : ""}
 ${(() => {
 const liveSt = (typeof LIVE_INPLAY_STATE !== 'undefined') ? LIVE_INPLAY_STATE[m.bkKey] : null;
 if (liveSt && liveSt.sig) {
@@ -195,23 +323,54 @@ return `<div style="background:${bgL};border:1.5px solid ${bdL};border-radius:11
 </div>`;
 }
 const be = getBestSingleEntry(m);
-if (!be) return "";
+const mw = getMatchupWindowData(m);
+if (!be) {
+  const vg = getValueGemInfo(m);
+  const vgHtml = vg ? `<div style="margin-top:6px;background:linear-gradient(90deg,#ecfdf5,#f0fdf4);border:1.5px solid #34d399;border-radius:11px;padding:8px 11px;font-size:11.5px;color:#065f46;display:flex;flex-direction:column;gap:4px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+      <b>${vg.title}</b>
+      <span style="font-size:10.5px;background:#059669;color:#fff;padding:1px 7px;border-radius:999px;font-weight:800;">${vg.stat}</span>
+    </div>
+    <div style="font-size:11.5px;color:#064e3b;font-weight:700;">👉 赛中触发：${vg.win} 触达【${vg.line}】切入（进1球走盘/进2+赢全）</div>
+  </div>` : "";
+  return vgHtml + getMatchupWindowHtml(m);
+}
 const isH = (mode === "HT") || (!mode && be.half === "HT");
 const bg = isH ? "linear-gradient(90deg,#fff7ed,#ffedd5)" : "linear-gradient(90deg,#f5f3ff,#ede9fe)";
 const bd = isH ? "#fb923c" : "#8b5cf6";
 const fg = isH ? "#c2410c" : "#6d28d9";
-return `<div style="background:${bg};border:1.5px solid ${bd};border-radius:11px;padding:9px 12px;font-size:12px;color:${fg};display:flex;flex-direction:column;gap:5px;">
+const cleanDist = (be.distTxt || "").replace(/\s*·\s*峰\[[^\]]+\]/g, "");
+const fm = m.htFirstMin;
+const buyMin = ev.htBreak?.tier === 'HOT' ? 15 : 20;
+const fmBadge = (isHtMode && m.done && fm != null)
+  ? (fm > buyMin
+    ? `<span style="background:#e11d48;color:#fff;font-weight:800;padding:1px 7px;border-radius:999px;font-size:10.5px;">🔴 第${fm}'滚球红单</span>`
+    : `<span style="background:#f59e0b;color:#fff;font-weight:800;padding:1px 7px;border-radius:999px;font-size:10.5px;">⚡ 第${fm}'早球红单</span>`)
+  : "";
+const mwLine = mw ? `<div style="font-size:10.5px;color:#475569;padding-top:4px;border-top:1px dashed rgba(100,116,139,0.22);display:flex;flex-direction:column;gap:2px;">
+  <div><b>🏷️ ${mw.mtLabel ? `${mw.mtLabel} · ` : ""}高产窗口：</b>${mw.tips.length ? `<span style="color:#be123c;font-weight:800;">${mw.tips.join(" · ")}</span>` : "常规节奏"}</div>
+  ${mw.parts.length ? `<div style="opacity:0.9;">${mw.parts.join(" ｜ ")}</div>` : ""}
+</div>` : "";
+const shSubLine = (isShMode && ev.shBreak?.isShBreak)
+  ? `<div style="font-size:11px;color:#5b21b6;font-weight:700;">🚀 下半场追球：60'已≥2球→68'–75'(赔率≥1.80)追下球(76.7%)｜主强半场0:1落后必反扑(91.7%)</div>`
+  : "";
+return `<div style="margin-top:6px;background:${bg};border:1.5px solid ${bd};border-radius:11px;padding:9px 12px;font-size:12px;color:${fg};display:flex;flex-direction:column;gap:5px;">
 <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;flex-wrap:wrap;">
-<b style="font-size:13px;">🎯 唯一精准买入点：${be.window}</b>
+<b style="font-size:13px;">🎯 核心买点：${be.window}</b>
+<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+${fmBadge}
 <span style="font-size:10.5px;background:${be.isResonance?'#be123c':'rgba(255,255,255,.82)'};color:${be.isResonance?'#fff':'inherit'};padding:2px 8px;border-radius:999px;font-weight:800;">${be.isResonance?'💎 S级双标签共振':'A级单标签观察'}</span>
 </div>
+</div>
 <div style="display:flex;flex-wrap:wrap;gap:5px;font-size:10.5px;color:#4a3234;">
-<span style="background:rgba(255,255,255,.85);padding:1px 7px;border-radius:6px;font-weight:800;color:${fg};">📊 ${be.probTxt || be.distTxt}</span>
-<span style="background:rgba(255,255,255,.7);padding:1px 6px;border-radius:6px;">⏱️ ${be.distTxt}</span>
+<span style="background:rgba(255,255,255,.85);padding:1px 7px;border-radius:6px;font-weight:800;color:${fg};">📊 ${be.probTxt || cleanDist}</span>
+${be.probTxt && cleanDist ? `<span style="background:rgba(255,255,255,.7);padding:1px 6px;border-radius:6px;">⏱️ ${cleanDist}</span>` : ""}
 <span style="background:rgba(255,255,255,.7);padding:1px 6px;border-radius:6px;">⚔️ ${be.effTxt}</span>
 <span style="background:rgba(255,255,255,.7);padding:1px 6px;border-radius:6px;">📉 ${be.oddsTxt}</span>
 </div>
-<div style="font-size:11.5px;color:#2b191a;font-weight:600;">👉 ${be.action}</div>
+${mwLine}
+<div style="font-size:11.5px;color:#2b191a;font-weight:700;">👉 ${be.action}</div>
+${shSubLine}
 </div>`;
 })()}
 <div style="display:flex;justify-content:flex-end;align-items:center;gap:8px;margin-top:4px;padding-top:8px;border-top:1px dashed var(--border);">
@@ -261,16 +420,8 @@ const allShPct = allSh.length ? (100 * allShW / allSh.length).toFixed(1) : "0.0"
 const backTarget = (ACTIVE_TODAY_DAY && ACTIVE_TODAY_DAY !== "DONE") ? ACTIVE_TODAY_DAY : (TODAY_DATES[TODAY_DATES.length - 1] || "ALL");
 const stripEl = document.getElementById("yesterdayRecapStrip");
 if (stripEl) {
-stripEl.innerHTML = `
-<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;padding:11px 16px;border-radius:14px;background:linear-gradient(90deg, color-mix(in srgb,#fff1f2 85%,var(--card)), var(--card));border:2px solid #f43f5e;box-shadow:var(--shadow);">
-<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px 16px;">
-<span style="font-weight:900;font-size:14.5px;color:#be123c;">📊 已完赛战报：</span>
-<span class="num" style="font-size:14.5px;font-weight:800;">🔥全场大球 <b>${allOverW}红 ${allOverEff-allOverW}绿</b> · <b style="font-size:18px;color:#e11d48;">${allOverPct}%</b></span>
-<span class="num" style="font-size:14.5px;font-weight:800;">⚡上半场进球 <b>${allHtW}红 ${allHt.length-allHtW}绿</b> · <b style="font-size:18px;color:#ea580c;">${allHtPct}%</b></span>
-<span class="num" style="font-size:14.5px;font-weight:800;">🚀下半场进球 <b>${allShW}红 ${allSh.length-allShW}绿</b> · <b style="font-size:18px;color:#7c3aed;">${allShPct}%</b></span>
-</div>
-<button class="btn-primary" style="background:#e11d48;padding:6px 13px;font-size:12.5px;" onclick="switchTab('verify')">查看历史验证红绿单 →</button>
-</div>`;
+stripEl.innerHTML = "";
+stripEl.style.display = "none";
 }
 const pool = getTodayBase();
 const recList = pool.filter(x => x.ev.isRec);
@@ -294,7 +445,7 @@ const banCnt = noList.filter(x => x.ev.tier === "BAN").length;
 const pendingRec = TODAY_POOL.filter(x => !x.done && x.ev.isRec).length;
 const pendingHt = TODAY_POOL.filter(x => !x.done && x.ev.htBreak?.isHtBreak).length;
 const pendingSh = TODAY_POOL.filter(x => !x.done && x.ev.shBreak?.isShBreak).length;
-document.getElementById("subMeta").textContent = `更新 ${APP_DATA.liveUpdated || APP_DATA.gen || ""}`;
+const _subMeta = document.getElementById("subMeta"); if (_subMeta) _subMeta.textContent = "";
 const recMainHtml = recRate != null
 ? `<div style="display:flex;align-items:baseline;justify-content:space-between;gap:8px;margin-top:5px;flex-wrap:wrap;">
 <span class="num" style="font-size:25px;font-weight:900;color:#e11d48;line-height:1.1;">胜率 ${recRate}%</span>
@@ -452,6 +603,10 @@ if (curTier === "LIVE_MOVE" && !getMarketMoveAlerts(x).some(a => a.isDrop)) retu
 if (curTier === "REC70" && x.ev.tier !== "REC70") return false;
 if (curTier === "HTBRK" && !x.ev.htBreak?.isHtBreak) return false;
 if (curTier === "SHBRK" && !x.ev.shBreak?.isShBreak) return false;
+if (curTier === "KING_TEAM" && !(window.TEAM_LADDER_KINGS?.[x.lg + "|" + x.homeCn] || window.TEAM_LADDER_KINGS?.[x.lg + "|" + x.awayCn])) return false;
+if (curTier === "KING_CONFIRMED" && !getKingConfirmInfo(x).isConfirmed) return false;
+if (curTier === "BOTH_POS" && !getKingConfirmInfo(x).isBothPos) return false;
+if (curTier === "VALUE_GEM" && !getValueGemInfo(x)) return false;
 if (curTier === "NO" && (x.ev.isRec || x.ev.htBreak?.isHtBreak || x.ev.shBreak?.isShBreak)) return false;
 return true;
 });
@@ -565,9 +720,9 @@ ${m.live ? `<button class="icon-btn" style="padding:3px 9px;font-size:11px;" onc
 </div>`;
 }
 const simHtml = m.hasOdds ? `
-<div class="sim-box">
-<div style="font-weight:700;font-size:13px;color:var(--accent);">⚡ 临场即时盘手动校准（赛前 30 分钟可填入最新 2.5 大小赔率，自动重算 Δp、箭头与最新得分）</div>
-<div class="sim-grid">
+<details class="sim-box" style="padding:8px 12px;">
+<summary style="font-weight:700;font-size:12px;color:var(--accent);cursor:pointer;user-select:none;">⚡ 临场即时盘手动校准（点击展开 · 可填入最新 2.5 水位重算评分）</summary>
+<div class="sim-grid" style="margin-top:8px;">
 <label>即时大 2.5 水位<input class="input num" id="simO" type="number" step="0.01" value="${m.liveO || m.bO || ''}" /></label>
 <label>即时小 2.5 水位<input class="input num" id="simU" type="number" step="0.01" value="${m.liveU || m.bU || ''}" /></label>
 <div style="display:flex;align-items:flex-end;gap:6px;">
@@ -575,7 +730,7 @@ const simHtml = m.hasOdds ? `
 <button class="icon-btn" onclick="resetLive(${idx})">重置</button>
 </div>
 </div>
-</div>` : `<div class="sim-box" style="font-size:12px;color:var(--muted);">📅 该场为下周第 ${m.round} 轮赛程预评，待开出初盘后将纳入盘口评分；当前评分基于联赛友好度、主客星标库与 2026-27 攻防/xG。</div>`;
+</details>` : "";
 const bannerStyle = (!ev.isRec
 ? "background:var(--danger);color:#fff;border:1px solid var(--danger);"
 : "background:var(--bg);border:1px solid var(--border);");
@@ -589,30 +744,13 @@ ${m.ref?`<span style="font-size:12px;color:var(--muted)">裁判: ${m.ref}</span>
 ${m.done?`<span class="star-chip chip-green">完赛比分 ${m.ft} (${m.over25?'大2.5':'小2.5'})</span>`:""}
 </div>
 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:19px;font-weight:800;">
-<span style="display:inline-flex;align-items:center;gap:7px;">${crestHtml(m.home,"lg")} ${m.homeCn}</span>
+<span style="display:inline-flex;align-items:center;gap:7px;">${crestHtml(m.home,"lg")} ${m.homeCn} ${getTeam28LgBadgeHtml(m.lg, m.homeCn)}</span>
 <span style="color:var(--subtle);font-weight:500;font-size:14px;">${m.done ? `<b class="num" style="font-size:18px;color:var(--primary);">${m.ft}</b>` : "vs"}</span>
-<span style="display:inline-flex;align-items:center;gap:7px;">${crestHtml(m.away,"lg")} ${m.awayCn}</span>
+<span style="display:inline-flex;align-items:center;gap:7px;">${crestHtml(m.away,"lg")} ${m.awayCn} ${getTeam28LgBadgeHtml(m.lg, m.awayCn)}</span>
 </div>
 </div>
 <button class="close-btn" onclick="closeDetail()">✕</button>
 </div>
-${ev.isRec ? `    <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px;padding:12px 14px;border-radius:12px;${bannerStyle}">
-<div>
-<div style="font-size:12px;opacity:0.85;">V3 零泄露双引擎（大球主力7联赛≥76分·临场dp≥0）</div>
-<div class="${ev.isRec?('c-'+ev.tier):''}" style="font-size:20px;font-weight:900;">${ev.tierLabel}（${ev.score} 分）</div>
-<div style="font-size:12px;opacity:0.9;margin-top:2px;">${(() => {
-if (!m.hasOdds) return '赛程预评（待出初盘赔率）';
-const co = getCardOdds(m);
-const ouLiveStr = co.ouC ? ` · 真实即时大小(${co.ouSrc}): <b>${fmtDec(co.ouC[0])} | ${fmtOu(co.ouC[1])} | ${fmtDec(co.ouC[2])}</b>` : '';
-const ahLiveStr = co.ahC ? ` · 亚盘即时(${co.ahSrc}): <b>${fmtDec(co.ahC[0])} | ${fmtAh(co.ahC[1])} | ${fmtDec(co.ahC[2])}</b>` : ` · 亚盘初: <b>${fmtAh(m.ah)}</b>`;
-return `初盘 2.5: <b>${fmtDec(co.ouO[0])} | 2.5球 | ${fmtDec(co.ouO[2])}</b>${ouLiveStr}${ahLiveStr}`;
-})()}</div>
-</div>
-<div style="text-align:right;">
-<div style="font-size:11px;opacity:0.85;">操作建议</div>
-<div style="font-size:13px;font-weight:800;margin-top:2px;">${ev.isRec ? (m.estLine >= 3.75 ? '⚠️ 超深盘赔率低，仅宜走地等降盘' : '✅ 全场大球达标，可跟踪大球') : (ev.htBreak?.isHtBreak ? '⚡ 半场进球达标，盯 15\'–25\' 仍0:0上车' : '🚫 已屏蔽·不推荐出手')}</div>
-</div>
-</div>` : ''}
 ${(() => {
 const hasHt = !!ev.htBreak?.isHtBreak;
 const hasSh = !!ev.shBreak?.isShBreak;
@@ -644,35 +782,50 @@ const cardsHtml = dyn.nodes.map(n => {
     ${hitBadge}
   </div>`;
 }).join("");
-return `<div style="margin:10px 0;padding:12px 14px;border-radius:12px;background:${themeBg};border:1.5px solid ${themeBorder};color:${themeCol};">
-  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:8px;">
-    <span style="font-weight:900;font-size:13.5px;color:${titleCol};">⏱️ ${isHt ? '上半场' : '下半场'}进球 · 本场专属滚球买点（预测 ${dyn.baseProbPct}% · 命中：${brkObj.tip}）</span>
+const cleanTip = String(brkObj.tip || "").replace(/\(预测[\d.]+%\)/g, "");
+return `<div style="margin:10px 0;padding:11px 13px;border-radius:12px;background:${themeBg};border:1.5px solid ${themeBorder};color:${themeCol};">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:6px;margin-bottom:7px;">
+    <span style="font-weight:900;font-size:13.5px;color:${titleCol};">⏱️ ${isHt ? '上半场' : '下半场'}专属滚球买点 · 预测 ${dyn.baseProbPct}%</span>
     <span class="${isHt && brkObj.tier==='HOT' ? 'ht-brk-hot' : 'ht-brk-warm'}">${brkObj.label}</span>
   </div>
-  <div style="display:flex;flex-wrap:wrap;gap:6px 12px;font-size:11.5px;margin-bottom:9px;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.65);">
-    <span>📊 <b>时间分布：</b>${dyn.distSummary}</span>
-    <span>⚔️ <b>本场攻防：</b>${dyn.statSummary}</span>
-    <span>💰 <b>赔率动向：</b>${dyn.oddsSummary}</span>
+  <div style="display:flex;flex-wrap:wrap;gap:5px 10px;font-size:11px;margin-bottom:8px;padding:5px 9px;border-radius:8px;background:rgba(255,255,255,0.68);">
+    <span>📊 ${dyn.distSummary}</span>
+    <span>⚔️ ${dyn.statSummary}</span>
+    <span>💰 ${dyn.oddsSummary}</span>
+    ${cleanTip ? `<span style="color:${titleCol};font-weight:700;">🏷️ ${cleanTip}</span>` : ""}
   </div>
   <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(230px,1fr));gap:8px;">
     ${cardsHtml}
   </div>
-  <div style="font-size:11px;color:${themeCol};margin-top:7px;">💡 动态计算依据：结合本场主客半场进球时间分布、攻防/xG与实时盘口赔率精选 ${dyn.nodes.length} 个买点；踢到对应分钟仍无球且滚球「${isHt ? '上半场' : '下半场'}大0.5」水位 <b>高于平衡赔率</b> 即为正收益(+EV)切入时机。</div>
 </div>`;
 })()}
-<div id="inplayEvalBox" class="sim-box" style="border:1.5px solid var(--primary-border);background:linear-gradient(180deg, color-mix(in srgb, var(--primary-soft) 40%, var(--surface)) 0%, var(--bg) 100%);margin-top:12px;">
+${(() => {
+const defMode = ev.htBreak?.isHtBreak ? "HT" : "FT";
+const defMin = defMode === "HT" ? 15 : 25;
+const defFtLine = Math.max(1.5, Math.round(((m.estLine || 2.5) - 0.5) * 4) / 4);
+const defLine = defMode === "HT" ? "0.75" : defFtLine.toFixed(2);
+const preSignals = getPrematchStructureSignals(m);
+return `<div id="inplayEvalBox" class="sim-box" style="border:1.5px solid var(--primary-border);background:linear-gradient(180deg, color-mix(in srgb, var(--primary-soft) 40%, var(--surface)) 0%, var(--bg) 100%);margin-top:10px;">
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-<div>
+<div style="display:flex;align-items:center;flex-wrap:wrap;gap:8px;">
 <span style="font-weight:900;font-size:14.5px;color:var(--primary-hover);">⚽ 足球大哥 · 赛中滚球评估</span>
-<span style="font-size:11.5px;color:var(--muted);margin-left:6px;">结合实盘滚球赔率 + 场上攻防数据，实时判断是否买入</span>
+<div style="display:inline-flex;background:rgba(0,0,0,0.06);border-radius:999px;padding:2px;gap:2px;">
+<button type="button" id="ipModeBtnHT" onclick="switchInplayMode(${m.idx},'HT')" style="border:none;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;${defMode==='HT'?'background:#ea580c;color:#fff;':'background:transparent;color:var(--muted);'}">⚡ 半场0-0抗跌</button>
+<button type="button" id="ipModeBtnFT" onclick="switchInplayMode(${m.idx},'FT')" style="border:none;border-radius:999px;padding:3px 10px;font-size:11.5px;font-weight:800;cursor:pointer;${defMode==='FT'?'background:#e11d48;color:#fff;':'background:transparent;color:var(--muted);'}">⚽ 全场大小球</button>
+</div>
+<input type="hidden" id="ipMode" value="${defMode}" />
 </div>
 <button class="icon-btn" id="inplaySyncBtn" onclick="syncInplayLiveStats(${m.idx})" style="border-color:var(--primary-border);color:var(--primary);font-weight:700;padding:4px 10px;">📡 同步赛中实时数据</button>
 </div>
+${preSignals.tags.length ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-bottom:8px;padding:6px 9px;border-radius:8px;background:rgba(255,255,255,0.72);border:1px solid var(--border);font-size:11px;">
+<span style="font-weight:800;color:var(--fg);">📌 28联赛赛前结构：</span>
+${preSignals.tags.map(t => `<span class="r-pill ${t.cls}">${t.txt}</span>`).join("")}
+</div>` : ""}
 <div class="sim-grid" style="grid-template-columns:repeat(4,1fr);gap:8px;">
-<label>当前分钟 (Min)<input class="input num" id="ipMin" type="number" min="1" max="95" value="25" oninput="evalInplayMatch(${m.idx})" /></label>
+<label>当前分钟 (Min)<input class="input num" id="ipMin" type="number" min="1" max="95" value="${defMin}" oninput="evalInplayMatch(${m.idx})" /></label>
 <label>当前比分 (主-客)<div style="display:flex;gap:4px;align-items:center;"><input class="input num" id="ipHg" type="number" min="0" max="15" value="0" style="width:46%;text-align:center;" oninput="evalInplayMatch(${m.idx})" /><span>-</span><input class="input num" id="ipAg" type="number" min="0" max="15" value="0" style="width:46%;text-align:center;" oninput="evalInplayMatch(${m.idx})" /></div></label>
-<label>滚球大小盘口<input class="input num" id="ipLine" type="number" step="0.25" min="0.5" max="8.5" value="${Math.max(1.5, ((m.estLine || 2.5) - 0.5)).toFixed(2)}" oninput="evalInplayMatch(${m.idx})" /></label>
-<label>大球即时水位<input class="input num" id="ipOdds" type="number" step="0.01" min="1.10" max="10.0" value="1.90" oninput="evalInplayMatch(${m.idx})" /></label>
+<label><span id="ipLineLbl">${defMode==='HT'?'半场滚球盘口':'全场滚球盘口'}</span><input class="input num" id="ipLine" type="number" step="0.25" min="0.5" max="8.5" value="${defLine}" oninput="evalInplayMatch(${m.idx})" /></label>
+<label>大球即时欧赔<input class="input num" id="ipOdds" type="number" step="0.01" min="1.10" max="10.0" value="1.90" oninput="evalInplayMatch(${m.idx})" /></label>
 </div>
 <div class="sim-grid" style="grid-template-columns:repeat(4,1fr);gap:8px;margin-top:8px;">
 <label>两队总射门<input class="input num" id="ipShots" type="number" min="0" max="60" value="7" oninput="evalInplayMatch(${m.idx})" /></label>
@@ -685,21 +838,11 @@ return `<div style="margin:10px 0;padding:12px 14px;border-radius:12px;backgroun
 <option value="red">🟥 已有红牌（少打多）</option>
 </select></label>
 </div>
-<div id="ipResultBox" style="margin-top:11px;"></div>
-</div>
+<div id="ipResultBox" style="margin-top:10px;"></div>
+</div>`;
+})()}
 ${simHtml}
 ${bkHtml}
-<div class="section-title">V3 完整评分拆解（全场大球综合 ${ev.score} 分${ev.htBreak?.isHtBreak ? ` ｜ ${ev.htBreak.label}` : ""}）</div>
-${ev.formScore != null ? `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;margin-bottom:6px;border-radius:8px;background:var(--accent-soft);border:1px solid color-mix(in srgb, var(--accent) 35%, var(--border));font-size:12px;">
-<span>⚡ 主客 60/20/20 近态分（主客近5场60% + 本季20% + 上两季20% · 主加权大球 ${ev.formHW}% / 客加权大球 ${ev.formAW}%）</span>
-<b class="num" style="color:var(--accent)">${ev.formScore} 分（占30%）</b>
-</div>` : ""}
-<div style="display:flex;flex-direction:column;gap:6px;">
-${ev.reasons.map(r => `<div style="display:flex;justify-content:space-between;align-items:center;padding:7px 10px;border-radius:8px;background:${r.type==='neg'?'var(--danger-bg)':'var(--bg)'};border:1px solid ${r.type==='neg'?'var(--danger-border)':'var(--border)'};font-size:12.5px;">
-<span style="${r.type==='neg'?'color:var(--danger);font-weight:700;':''}">${r.text}</span>
-<b class="num ${r.pts>0?'c-REC':'c-BAN'}">${r.pts>0?'+':''}${r.pts}</b>
-</div>`).join("")}
-</div>
 <div class="section-title">两队 2026-27 主客场攻防对比 & 差距重点标注（主队按主场 · 客队按客场）</div>
 ${(() => {
 const stArr = APP_DATA.standings?.[m.lg] || [];
@@ -1036,28 +1179,166 @@ ${coreCmpHtml}
 box.innerHTML = `<div style="color:var(--muted);">⚠️ 联网拉取阵容失败（请检查网络或稍后重试）。</div>`;
 }
 }
+function getPrematchStructureSignals(m) {
+const tags = [];
+let bonusScore = 0, probAdj = 0;
+let drawOdds = null, ahAbs = null;
+try {
+  const co = m.hasOdds ? getCardOdds(m) : null;
+  if (co?.euC?.[1] > 1) drawOdds = Number(co.euC[1]);
+  else if (co?.euO?.[1] > 1) drawOdds = Number(co.euO[1]);
+  if (co?.ahC?.[1] != null && !isNaN(co.ahC[1])) ahAbs = Math.abs(Number(co.ahC[1]));
+  else if (m.ah != null && !isNaN(m.ah)) ahAbs = Math.abs(Number(m.ah));
+} catch (e) {}
+if (drawOdds != null) {
+  if (drawOdds >= 4.50) { bonusScore += 8; probAdj += 0.045; tags.push({ cls: "r-pos", txt: `高平赔 @${drawOdds.toFixed(2)}（28联赛半场破蛋79.8%）` }); }
+  else if (drawOdds >= 3.90) { bonusScore += 5; probAdj += 0.025; tags.push({ cls: "r-pos", txt: `偏高平赔 @${drawOdds.toFixed(2)}（破蛋76.3%）` }); }
+  else if (drawOdds < 3.20) { bonusScore -= 8; probAdj -= 0.045; tags.push({ cls: "r-neg", txt: `低平赔闷局预警 @${drawOdds.toFixed(2)}（破蛋仅66.0%）` }); }
+}
+if (ahAbs != null) {
+  if (ahAbs >= 1.5) { bonusScore += 8; probAdj += 0.04; tags.push({ cls: "r-pos", txt: `深盘让球 ${ahAbs.toFixed(2)}（半场破蛋81.5%）` }); }
+  else if (ahAbs >= 1.0) { bonusScore += 4; probAdj += 0.02; tags.push({ cls: "r-pos", txt: `强弱分明盘 ${ahAbs.toFixed(2)}（破蛋75.3%）` }); }
+  else if (ahAbs >= 0.5 && ahAbs <= 0.75) { bonusScore -= 3; probAdj -= 0.015; tags.push({ cls: "r-neg", txt: `半球/半一僵持区（破蛋70.0%偏低）` }); }
+}
+if (m.dp != null && !isNaN(m.dp)) {
+  if (m.dp >= 0.008) { bonusScore += 7; probAdj += 0.03; tags.push({ cls: "r-pos", txt: `赛前升盘/降大水 Δ+${(m.dp*100).toFixed(1)}%（强信号·破蛋74.5%）` }); }
+  else if (m.dp <= -0.008) { bonusScore -= 7; probAdj -= 0.03; tags.push({ cls: "r-neg", txt: `赛前降盘/升大水 Δ${(m.dp*100).toFixed(1)}%（泄水预警69.4%）` }); }
+}
+return { tags, bonusScore, probAdj, drawOdds, ahAbs };
+}
+window.switchInplayMode = function(idx, mode) {
+const m = ALL_BY_IDX[idx];
+const modeEl = document.getElementById("ipMode");
+const btnHT = document.getElementById("ipModeBtnHT");
+const btnFT = document.getElementById("ipModeBtnFT");
+const lineLbl = document.getElementById("ipLineLbl");
+const lineEl = document.getElementById("ipLine");
+const minEl = document.getElementById("ipMin");
+if (!modeEl || !m) return;
+modeEl.value = mode;
+if (btnHT) {
+  btnHT.style.background = mode === "HT" ? "#ea580c" : "transparent";
+  btnHT.style.color = mode === "HT" ? "#fff" : "var(--muted)";
+}
+if (btnFT) {
+  btnFT.style.background = mode === "FT" ? "#e11d48" : "transparent";
+  btnFT.style.color = mode === "FT" ? "#fff" : "var(--muted)";
+}
+if (lineLbl) lineLbl.textContent = mode === "HT" ? "半场滚球盘口" : "全场滚球盘口";
+if (lineEl) {
+  if (mode === "HT") lineEl.value = "0.75";
+  else lineEl.value = Math.max(1.5, Math.round(((m.estLine || 2.5) - 0.5) * 4) / 4).toFixed(2);
+}
+if (minEl && mode === "HT" && Number(minEl.value) > 42) minEl.value = "15";
+evalInplayMatch(idx);
+};
 window.evalInplayMatch = function(idx) {
 const m = ALL_BY_IDX[idx];
 const box = document.getElementById("ipResultBox");
 if (!m || !box) return;
+const mode = document.getElementById("ipMode")?.value || "FT";
 const min = Math.max(1, Math.min(95, Number(document.getElementById("ipMin")?.value || 25)));
 const hg = Math.max(0, Number(document.getElementById("ipHg")?.value || 0));
 const ag = Math.max(0, Number(document.getElementById("ipAg")?.value || 0));
-const line = Math.max(0.5, Number(document.getElementById("ipLine")?.value || 2.0));
+const line = Math.max(0.5, Number(document.getElementById("ipLine")?.value || (mode === "HT" ? 0.75 : 2.0)));
 const odds = Math.max(1.05, Number(document.getElementById("ipOdds")?.value || 1.90));
+const hkWater = +(odds - 1).toFixed(2);
 const shots = Math.max(0, Number(document.getElementById("ipShots")?.value || 0));
 const sot = Math.max(0, Number(document.getElementById("ipSot")?.value || 0));
 const cor = Math.max(0, Number(document.getElementById("ipCor")?.value || 0));
 const tempo = document.getElementById("ipTempo")?.value || "normal";
 const curGoals = hg + ag;
-const needGoals = +(line - curGoals).toFixed(2);
-const remMin = Math.max(2, 93 - min);
-const preLine = m.estLine || 2.5;
-const preScore = m.ev?.score || 60;
+const preSig = getPrematchStructureSignals(m);
 const effMin = Math.max(10, min);
 const projSot90 = (sot / effMin) * 90;
 const projShots90 = (shots / effMin) * 90;
 const projCor90 = (cor / effMin) * 90;
+
+if (mode === "HT") {
+  const reasons = [];
+  let score = 50 + preSig.bonusScore;
+  preSig.tags.forEach(t => reasons.push(t.txt));
+  if (curGoals > 0) {
+    box.innerHTML = `<div style="border-radius:12px;border:1.5px solid #10b981;background:var(--surface);padding:11px 13px;">
+      <div style="font-weight:900;font-size:13.5px;color:#059669;">✅ 半场已破蛋（${hg}:${ag}）· 0-0抗跌窗口已结束</div>
+      <div style="margin-top:5px;font-size:12px;color:var(--muted);">如需评估后续全场大球，请点击上方切换至「⚽ 全场大小球」模式。</div>
+    </div>`;
+    return;
+  }
+  let baseBreakProb = 0.56;
+  let resistTag = "";
+  if (min <= 20) {
+    if (line >= 1.0) { baseBreakProb = 0.694; score += 22; resistTag = `🔥 10'-20' 极强抗跌（仍扛 ≥1.0 盘 · 28联赛后续破蛋 69.4%）`; }
+    else if (line >= 0.75 && hkWater < 0.88) { baseBreakProb = 0.624; score += 14; resistTag = `✅ 0.75 低水抗跌（港水 ${hkWater.toFixed(2)} · 28联赛破蛋 62.4%）`; }
+    else if (line >= 0.75) { baseBreakProb = 0.567; score += 4; resistTag = `⏳ 0.75 中高水常规（港水 ${hkWater.toFixed(2)} · 破蛋 56.7%）`; }
+    else if (hkWater < 0.85) { baseBreakProb = 0.575; score += 5; resistTag = `⚡ 0.50 低水防守（港水 ${hkWater.toFixed(2)} · 破蛋 57.5%）`; }
+    else { baseBreakProb = 0.504; score -= 16; resistTag = `🚫 0.50 快速泄水预警（港水 ${hkWater.toFixed(2)} · 破蛋骤降至 50.4%）`; }
+  } else {
+    if (line >= 0.75) { baseBreakProb = 0.651; score += 22; resistTag = `🔥 21'+ 尾段强防抗跌（仍扛 ≥0.75 盘 · 28联赛尾段破蛋 65.1%）`; }
+    else if (hkWater < 1.00) { baseBreakProb = 0.486; score += 8; resistTag = `✅ 0.50 尾段抗跌（港水 ${hkWater.toFixed(2)} · 破蛋 48.6%）`; }
+    else if (hkWater < 1.15) { baseBreakProb = 0.461; score += 0; resistTag = `⏳ 0.50 常规泄水（港水 ${hkWater.toFixed(2)} · 破蛋 46.1%）`; }
+    else { baseBreakProb = 0.420; score -= 16; resistTag = `🚫 0.50 快速泄水（港水 ${hkWater.toFixed(2)} · 尾段破蛋仅 42.0%）`; }
+  }
+  reasons.unshift(resistTag);
+  let liveAdj = preSig.probAdj;
+  if (projSot90 >= 9.5) { score += 14; liveAdj += 0.05; reasons.push(`场上射正强劲（${min}' 已 ${sot} 射正）`); }
+  else if (projSot90 >= 7) { score += 6; liveAdj += 0.02; reasons.push(`射正节奏达标（${min}' 已 ${sot} 射正）`); }
+  else { score -= 14; liveAdj -= 0.06; reasons.push(`射正偏低（${min}' 仅 ${sot} 射正），防闷局`); }
+  if (tempo === "open") { score += 8; liveAdj += 0.03; reasons.push("场面开放互攻"); }
+  else if (tempo === "slow") { score -= 14; liveAdj -= 0.05; reasons.push("场面沉闷保守"); }
+  else if (tempo === "red") { score += 8; liveAdj += 0.04; reasons.push("场上红牌打破平衡"); }
+  const breakProb = Math.max(0.20, Math.min(0.88, baseBreakProb + liveAdj));
+  const effWinProb = line >= 1.0 ? breakProb * 0.72 : (line >= 0.75 ? breakProb * 0.86 : breakProb);
+  const fairOdds = +(1 / Math.max(0.15, effWinProb)).toFixed(2);
+  const evPct = +((effWinProb * odds - 1) * 100).toFixed(1);
+  if (evPct >= 6 && odds >= 1.75) score += 12;
+  else if (evPct < -5) score -= 10;
+  score = Math.max(0, Math.min(99, Math.round(score)));
+  let verdict, badgeBg, borderCol, actionTip;
+  if (score >= 76 && evPct >= 2 && odds >= 1.72) {
+    verdict = "🔥 抗跌强信号 · 建议买入半场大";
+    badgeBg = "linear-gradient(135deg,#f43f5e,#e11d48)";
+    borderCol = "#f43f5e";
+    actionTip = `建议立即切入：半场大 ${line} 球（@${odds.toFixed(2)} / 港水 ${hkWater.toFixed(2)}），盘口抗跌+场上火力共振（预计半场破蛋 ${(breakProb*100).toFixed(1)}%，+EV ${evPct >= 0 ? '+' : ''}${evPct}%）。`;
+  } else if (score >= 62 && evPct >= -3 && odds >= 1.70) {
+    verdict = "✅ 抗跌达标 · 可轻仓介入";
+    badgeBg = "linear-gradient(135deg,#0d9488,#0284c7)";
+    borderCol = "#0d9488";
+    actionTip = `可轻仓切入半场大 ${line} 球（@${odds.toFixed(2)}），或再等 2–4 分钟至 0.75 满水 / 0.50 @${Math.max(1.85, fairOdds).toFixed(2)} 介入更稳。`;
+  } else if (score >= 48) {
+    verdict = "⏳ 暂缓观察 · 等满水/降盘";
+    badgeBg = "linear-gradient(135deg,#f59e0b,#d97706)";
+    borderCol = "#f59e0b";
+    actionTip = `暂不出手，等盘口降至 ${Math.max(0.5, line - 0.25).toFixed(2)} 或水位升至 @${Math.max(1.90, fairOdds).toFixed(2)} 再结合射正确认。`;
+  } else {
+    verdict = "🚫 盘口泄水 / 火力不足 · 放弃";
+    badgeBg = "linear-gradient(135deg,#64748b,#475569)";
+    borderCol = "#94a3b8";
+    actionTip = "半场盘口快速泄水或场面偏闷，建议直接放弃上半场滚球。";
+  }
+  box.innerHTML = `
+  <div style="border-radius:12px;border:1.5px solid ${borderCol};background:var(--surface);padding:11px 13px;">
+  <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;">
+  <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+  <span style="padding:4px 12px;border-radius:999px;background:${badgeBg};color:#fff;font-weight:900;font-size:13px;">${verdict}</span>
+  <span class="num" style="font-weight:800;font-size:13px;color:var(--fg);">抗跌评分 ${score} 分</span>
+  </div>
+  <div class="num" style="font-size:11.5px;color:var(--muted);">
+  半场破蛋 <b>${(breakProb*100).toFixed(1)}%</b> · 合理赔率 <b>@${fairOdds}</b> · EV <b>${evPct>=0?'+':''}${evPct}%</b>
+  </div>
+  </div>
+  <div style="margin-top:7px;font-size:12.5px;font-weight:700;color:var(--fg);">${actionTip}</div>
+  <div style="margin-top:6px;display:flex;flex-wrap:wrap;gap:5px;">
+  ${reasons.map(r => `<span class="r-pill ${r.includes('偏低')||r.includes('沉闷')||r.includes('泄水')||r.includes('闷局')||r.includes('僵持')?'r-neg':'r-pos'}">${r}</span>`).join("")}
+  </div>
+  </div>`;
+  return;
+}
+
+const needGoals = +(line - curGoals).toFixed(2);
+const remMin = Math.max(2, 93 - min);
+const preLine = m.estLine || 2.5;
+const preScore = m.ev?.score || 60;
 const preRatePerMin = preLine / 93;
 let liveIntensity = 1.0;
 if (projSot90 >= 12) liveIntensity = 1.38;
@@ -1108,7 +1389,7 @@ winProb = pFull + pHalfWin * 0.75;
 const fairOdds = winProb > 0.05 ? +(1 / winProb).toFixed(2) : 9.99;
 const evPct = +((winProb * odds - 1) * 100).toFixed(1);
 const reasons = [];
-let score = 50;
+let score = 50 + Math.round(preSig.bonusScore * 0.6);
 if (preScore >= 76) { score += 12; reasons.push(`赛前 V3 精选基因（${preScore}分，主盘 ${preLine} 球）`); }
 else if (preScore >= 65) { score += 5; reasons.push(`赛前大球倾向中等（${preScore}分）`); }
 else { score -= 6; reasons.push(`赛前大球基因偏弱（${preScore}分），需严格依赖场上火力`); }
@@ -1135,7 +1416,7 @@ verdict = "🔥 强烈建议买入";
 badgeBg = "linear-gradient(135deg,#f43f5e,#e11d48)";
 borderCol = "#f43f5e";
 actionTip = (min <= 32 && curGoals === 0 && m.ev?.htBreak?.isHtBreak)
-? `建议买入：全场大 ${line} 球（@${odds.toFixed(2)}），或同步关注「上半场大 0.5 球」。`
+? `建议买入：全场大 ${line} 球（@${odds.toFixed(2)}），或切回「⚡ 半场0-0抗跌」盯半场大 0.75/0.5。`
 : `建议买入：全场大 ${line} 球（@${odds.toFixed(2)}），场面火力与水位双达标。`;
 } else if (score >= 64 && evPct >= -2 && odds >= 1.70) {
 verdict = "✅ 可以轻仓介入";
@@ -1146,7 +1427,7 @@ actionTip = `可轻仓介入全场大 ${line} 球（@${odds.toFixed(2)}），或
 verdict = "⏳ 暂缓观察 · 等升水/降盘";
 badgeBg = "linear-gradient(135deg,#f59e0b,#d97706)";
 borderCol = "#f59e0b";
-actionTip = `暂不急于出手，建议等盘口降至 ${Math.max(0.5, line - 0.25)} 球或大球水位升至 @${Math.max(1.90, fairOdds).toFixed(2)} 以上再重新评估。`;
+actionTip = `暂不急于出手，建议等盘口降至 ${Math.max(0.5, line - 0.25).toFixed(2)} 球或大球水位升至 @${Math.max(1.90, fairOdds).toFixed(2)} 以上再重新评估。`;
 } else {
 verdict = "🚫 放弃 · 不建议买入";
 badgeBg = "linear-gradient(135deg,#64748b,#475569)";
@@ -1515,3 +1796,126 @@ const hmStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes
 btn.textContent = `✅ 已同步 (${newAdded ? `+${newAdded}新赛 · ` : ""}${scoreSettled ? `+${scoreSettled}完场 · ` : ""}即时${oddsOk}场 · ${hmStr})`;
 btn.disabled = false;
 });
+
+// === 第4栏：封顶补仓周利润榜 ===
+let _curWeeklyKey = "S3_KINGS";
+let _curKingTeamTab = "K3";
+let _showAllWeeks = false;
+window.pickWeeklyStrat = function(k) {
+  _curWeeklyKey = k;
+  _curKingTeamTab = (k === "S2_KINGS") ? "K2" : "K3";
+  window.renderProfileTab();
+};
+window.pickKingTeamTab = function(tab) {
+  _curKingTeamTab = tab;
+  window.renderKingTeamsGrid();
+};
+window.toggleWeeklyAll = function() {
+  _showAllWeeks = !_showAllWeeks;
+  window.renderProfileTab();
+};
+window.renderKingTeamsGrid = function() {
+  const wd = window.WEEKLY_PROFIT_DATA;
+  const tmGrid = document.getElementById("weeklyTopTeamsGrid");
+  const sumEl = document.getElementById("weeklyKingSummary");
+  const btn3 = document.getElementById("kingTabBtn3");
+  const btn2 = document.getElementById("kingTabBtn2");
+  if (!wd || !tmGrid) return;
+  const list3 = wd.kings3Teams || [];
+  const list2 = wd.kings2Teams || [];
+  if (btn3) {
+    btn3.textContent = `👑 三阶王牌球队 (${list3.length}支)`;
+    btn3.classList.toggle("active", _curKingTeamTab === "K3");
+  }
+  if (btn2) {
+    btn2.textContent = `🛡️ 二阶王牌球队 (${list2.length}支)`;
+    btn2.classList.toggle("active", _curKingTeamTab === "K2");
+  }
+  const raw = _curKingTeamTab === "K2" ? list2 : list3;
+  const q = (document.getElementById("kingTeamSearch")?.value || "").trim().toLowerCase();
+  const arr = q ? raw.filter(t => (t[0] + " " + t[1]).toLowerCase().includes(q)) : raw;
+  if (sumEl && raw.length) {
+    const avgHt1 = (raw.reduce((a, b) => a + (b[8] || 0), 0) / raw.length).toFixed(1);
+    const avgSh1 = (raw.reduce((a, b) => a + (b[9] || 0), 0) / raw.length).toFixed(1);
+    const avgHt2 = (raw.reduce((a, b) => a + (b[10] || 0), 0) / raw.length).toFixed(1);
+    const avgSh2 = (raw.reduce((a, b) => a + (b[11] || 0), 0) / raw.length).toFixed(1);
+    const modeTxt = _curKingTeamTab === "K2" ? "二阶全满水 (0.75满+0.5满)" : "三阶全满水 (1.0满+0.75满+0.5满)";
+    sumEl.innerHTML = `${modeTxt} · 共 <b>${raw.length}</b> 支｜均值：⚡上半场破蛋 <b style="color:#c2410c;">${avgHt1}%</b>（双球 ${avgHt2}%）｜🚀下半场破蛋 <b style="color:#6d28d9;">${avgSh1}%</b>（双球 ${avgSh2}%）`;
+  }
+  tmGrid.innerHTML = arr.map((t, idx) => `<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:5px;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+      <span><span class="num" style="font-size:11px;font-weight:900;color:#b45309;margin-right:4px;">第${idx+1}名</span><span class="lg-badge" style="${lgBadgeStyle(t[0])}">${t[0]}</span> <b style="font-size:13px;">${t[1]}</b></span>
+      <span class="num" style="font-size:12.5px;font-weight:900;color:#e11d48;">胜率 ${t[3]}%</span>
+    </div>
+    <div class="num" style="font-size:11px;color:var(--muted);">触发 <b>${t[2]}</b> 场 · 净赚 <b style="color:#e11d48;">+${t[4]}元</b> · ROI <b style="color:#b45309;">+${t[5]}%</b> · 回撤 ${t[6]}元</div>
+    <div class="num" style="font-size:11px;padding-top:4px;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+      <span style="color:#c2410c;">⚡上破蛋 <b>${t[8]}%</b> <small style="color:var(--muted);">(双球${t[10]}%)</small></span>
+      <span style="color:#6d28d9;">🚀下破蛋 <b>${t[9]}%</b> <small style="color:var(--muted);">(双球${t[11]}%)</small></span>
+    </div>
+  </div>`).join("") || `<div style="color:var(--muted);font-size:12px;padding:12px;">未找到匹配的王牌球队</div>`;
+};
+window.renderProfileTab = function() {
+  const syncBox = document.getElementById("weeklyLiveSyncBox");
+  if (syncBox && typeof rebuildVerifyRows === "function") {
+    rebuildVerifyRows();
+    const ov = VERIFY_ROWS.filter(x => x.ev.isRec);
+    const ovW = ov.filter(x => pickOutcome(x) === "WIN").length;
+    const ovP = ov.filter(x => pickOutcome(x) === "PUSH").length;
+    const ovEff = ov.length - ovP;
+    const ht = VERIFY_HT_ROWS || [];
+    const htW = ht.filter(x => x.htBreakHit).length;
+    const sh = VERIFY_SH_ROWS || [];
+    const shW = sh.filter(x => x.shHit).length;
+    syncBox.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
+      <div>
+        <div style="font-weight:900;font-size:14px;color:var(--primary-hover);">🔄 实时锁单同步（今日推荐 → 历史验证 → 周利润榜 100% 同源）</div>
+        <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">近10日永久归档战绩实时同步：全场大球 <b>${ovW}红/${ovEff-ovW}绿 (${ovEff?(100*ovW/ovEff).toFixed(1):0}%)</b> ｜ 上半场破蛋 <b>${htW}红/${ht.length-htW}绿 (${ht.length?(100*htW/ht.length).toFixed(1):0}%)</b> ｜ 下半场破门 <b>${shW}红/${sh.length-shW}绿 (${sh.length?(100*shW/sh.length).toFixed(1):0}%)</b></div>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <button class="pill" style="font-size:11.5px;padding:4px 10px;" onclick="switchTab('today');quickPickTier('KING_TEAM');">👑 看今日王牌补仓队</button>
+        <button class="pill" style="font-size:11.5px;padding:4px 10px;" onclick="switchTab('verify');">📊 看历史明细</button>
+      </div>
+    </div>`;
+  }
+  const wd = window.WEEKLY_PROFIT_DATA;
+  const cardsEl = document.getElementById("weeklyStrategyCards");
+  const tbody = document.getElementById("weeklyProfitTbody");
+  const titleEl = document.getElementById("weeklyTableTitle");
+  const btnEl = document.getElementById("weeklyShowAllBtn");
+  const tmGrid = document.getElementById("weeklyTopTeamsGrid");
+  if (!wd || !cardsEl || !tbody) return;
+  const keys = ["S3_KINGS", "S2_KINGS"].filter(k => wd[k]);
+  cardsEl.innerHTML = keys.map(k => {
+    const d = wd[k];
+    const act = k === _curWeeklyKey;
+    const latest = d.weeks[0];
+    return `<div onclick="pickWeeklyStrat('${k}')" style="cursor:pointer;border-radius:12px;padding:12px 14px;background:${act?'linear-gradient(135deg,#fff1f2,#fff7ed)':'var(--card)'};border:${act?'2px solid #e11d48':'1px solid var(--border)'};transition:.15s;">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <b style="font-size:13.5px;color:${act?'#be123c':'var(--fg)'};">${d.name}</b>
+        <span class="num" style="font-size:11px;font-weight:800;color:#059669;background:#ecfdf5;padding:1px 7px;border-radius:999px;">盈利周 ${d.posWks}/${d.totWks}</span>
+      </div>
+      <div class="num" style="font-size:21px;font-weight:900;color:#e11d48;margin:6px 0 3px;">+${d.totPnl.toLocaleString()} 元 <span style="font-size:12px;font-weight:700;color:#b45309;">ROI +${d.roi}%</span></div>
+      <div style="font-size:11px;color:var(--muted);">触发 ${d.totN} 场 · 周回撤 ${d.maxDd.toLocaleString()} 元 · 上周 <b style="color:${latest[5]>=0?'#e11d48':'#059669'};">${latest[5]>=0?'+':''}${latest[5]}元</b></div>
+      <div style="font-size:10.5px;color:var(--subtle);margin-top:3px;">${d.desc}</div>
+    </div>`;
+  }).join("");
+
+  const cur = wd[_curWeeklyKey] || wd.S3_KINGS;
+  if (titleEl) titleEl.textContent = `📅 ${cur.name} · 逐周盈亏走势（盈利周 ${cur.posWks}/${cur.totWks}）`;
+  if (btnEl) btnEl.textContent = _showAllWeeks ? "收起至最近 12 周 ▴" : `展开全部 ${cur.totWks} 周 ▾`;
+  const slice = _showAllWeeks ? cur.weeks : cur.weeks.slice(0, 12);
+  tbody.innerHTML = slice.map(w => {
+    const pnlCol = w[5] > 0 ? "#e11d48" : (w[5] < 0 ? "#059669" : "var(--muted)");
+    return `<tr>
+      <td><b>${w[0].slice(0,4)}</b> ${w[1]}</td>
+      <td>${w[2]} 场</td>
+      <td>${w[3]}%</td>
+      <td>${w[4].toLocaleString()} 元</td>
+      <td style="font-weight:900;color:${pnlCol};">${w[5]>=0?'+':''}${w[5].toFixed(1)} 元</td>
+      <td style="font-weight:800;color:${pnlCol};">${w[6]>=0?'+':''}${w[6]}%</td>
+      <td style="font-weight:800;color:#b45309;">${w[7]>=0?'+':''}${w[7].toLocaleString()} 元</td>
+    </tr>`;
+  }).join("");
+
+  window.renderKingTeamsGrid();
+};

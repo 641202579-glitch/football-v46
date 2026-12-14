@@ -115,6 +115,46 @@ ${bucketLabels.map((lbl, idx) => {
   </div>`;
 }).join("")}
 </div>
+${(() => {
+if (typeof TEAM_BUY_TAGS === "undefined") return "";
+const entries = Object.entries(TEAM_BUY_TAGS).filter(([k]) => k.split("|")[1] === lg);
+if (!entries.length) return "";
+const seen = new Set();
+const uniq = [];
+for (const [k, v] of entries) {
+  const [side, , tm] = k.split("|");
+  const uid = side + "|" + tm + "|" + v.n + "|" + v.g20;
+  if (seen.has(uid)) continue;
+  seen.add(uid);
+  uniq.push({ side, sc: side === "H" ? "主" : "客", tm, ...v });
+}
+const pickSeg = (code, field, minVal) => {
+  const tagged = uniq.filter(x => (x.tags || []).some(t => t.c === code)).sort((a, b) => (b[field] || 0) - (a[field] || 0));
+  if (tagged.length >= 3) return tagged.slice(0, 6);
+  return uniq.slice().sort((a, b) => (b[field] || 0) - (a[field] || 0)).slice(0, 4);
+};
+const s20 = pickSeg("W20", "g20"), s30 = pickSeg("W30", "g30"), s60 = pickSeg("W60", "g60"), s75 = pickSeg("W75", "g75");
+const renderRow = (title, color, bg, bd, items, field, pField) => `
+  <div style="background:${bg};border:1px solid ${bd};border-radius:10px;padding:8px 10px;">
+    <div style="font-weight:900;font-size:12px;color:${color};margin-bottom:5px;">${title}</div>
+    <div style="display:flex;flex-wrap:wrap;gap:5px;">
+      ${items.map(x => {
+        const sub = pField && x[pField] != null ? ` · 0-0破${x[pField]}%` : "";
+        return `<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:#fff;border:1px solid ${bd};color:${color};" title="样本${x.n}场 · 强势/均势/受让分对阵详见卡片">[${x.sc}] ${x.tm} ${x[field]}%${sub}</span>`;
+      }).join("")}
+    </div>
+  </div>`;
+return `
+<div style="margin-bottom:12px;padding:10px 12px;border-radius:12px;background:#f8fafc;border:1px solid #cbd5e1;">
+  <div style="font-weight:900;font-size:13px;color:#1e293b;margin-bottom:8px;">🏷️ ${lg} · 分主客场四段买入窗口榜（20'-30' / 30'-45' / 60'-75' / 75'-90'）</div>
+  <div style="display:grid;grid-template-columns:repeat(2,1fr);gap:8px;">
+    ${renderRow("⚡ 20'-30' 破蛋强队", "#b45309", "#fffbeb", "#fcd34d", s20, "g20", "p20")}
+    ${renderRow("🎯 30'-45' 压哨强队", "#be123c", "#fff1f2", "#fda4af", s30, "g30", "p30")}
+    ${renderRow("🔥 60'-75' 发力强队", "#6b21a8", "#faf5ff", "#d8b4fe", s60, "g60", null)}
+    ${renderRow("⏱️ 75'-90' 绝杀强队", "#0369a1", "#f0f9ff", "#7dd3fc", s75, "g75", null)}
+  </div>
+</div>`;
+})()}
 <div style="display:flex;justify-content:space-between;align-items:center;margin-top:4px;font-size:11px;color:var(--primary);cursor:pointer;font-weight:700;" onclick="const b=this.nextElementSibling;const open=b.style.display!=='none';b.style.display=open?'none':'grid';this.querySelector('span:last-child').textContent=open?'展开 0-0 盘口赔率轨迹与满水节点明细 ▾':'收起 0-0 盘口赔率轨迹明细 ▴';">
 <span>📉 0-0 半场盘口赔率轨迹 (${snapCols.length}个时间点) · 🎯 滚球降盘/满水节点 (${nodeItems.length}项)</span>
 <span>展开 0-0 盘口赔率轨迹与满水节点明细 ▾</span>
@@ -514,10 +554,11 @@ switchTab("handbook");
 setLibSubView("TEAMS");
 return;
 }
-["today","verify","handbook"].forEach(t => {
+["today","verify","handbook","profile"].forEach(t => {
 const el = document.getElementById("tab-" + t);
 if (el) el.classList.toggle("hidden", t !== tab);
 });
+if (tab === "profile" && typeof window.renderProfileTab === "function") window.renderProfileTab();
 document.querySelectorAll("[data-tab]").forEach(b => b.classList.toggle("active", b.dataset.tab === tab));
 window.scrollTo({ top: 0, behavior: "smooth" });
 };

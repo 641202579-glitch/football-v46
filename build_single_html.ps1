@@ -12,7 +12,7 @@ $html = [System.IO.File]::ReadAllText((Join-Path $baseDir "index.html"), [System
 $css  = [System.IO.File]::ReadAllText((Join-Path $baseDir "css\style.css"), [System.Text.Encoding]::UTF8)
 
 $html = $html.Replace('<link rel="stylesheet" href="./css/style.css" />', "<style>`n$css`n</style>")
-$scripts = @("data.js", "live_profiles.js", "engine.js", "today.js", "verify.js", "handbook.js", "radar.js")
+$scripts = @("data.js", "live_profiles.js", "engine.js", "buy_tags.js", "today.js", "verify.js", "handbook.js", "radar.js")
 foreach ($s in $scripts) {
     $jsContent = [System.IO.File]::ReadAllText((Join-Path $baseDir "js\$s"), [System.Text.Encoding]::UTF8)
     $tag = "<script src=`"./js/$s`"></script>"
