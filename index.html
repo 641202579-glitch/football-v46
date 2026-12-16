@@ -1141,27 +1141,35 @@ pSH = Math.max(0.45, Math.min(0.97, rawSH + shAdj + liveDropBoost));
 const pHTPct = pHT != null ? +(pHT * 100).toFixed(1) : null;
 const pSHPct = pSH != null ? +(pSH * 100).toFixed(1) : null;
 const pDrawPct = pDraw != null ? +(pDraw * 100).toFixed(1) : null;
-const htPassed = (pHT != null && pHT >= 0.80);
+const HIGH_OV_LG_3Y = new Set(["香港超","卡塔尔联","荷乙","德甲","美职联","挪超","荷甲","马来超","瑞士超","中超","阿联酋超","欧冠","德乙","丹麦超","苏超","匈甲"]);
+const ftLine3Y = (_b3ou && _b3ou[1] != null) ? Number(_b3ou[1]) : ((_dkou && _dkou[1] != null) ? Number(_dkou[1]) : (m.estLine != null ? Number(m.estLine) : null));
+const minEu3Y = (euHVal > 1 && euAVal > 1) ? Math.min(euHVal, euAVal) : null;
+const htRule1_3Y = !htTrap && HIGH_OV_LG_3Y.has(m.lg) && minEu3Y != null && minEu3Y < 1.40 && ftLine3Y != null && ftLine3Y >= 2.75;
+const htRule2_3Y = !htTrap && HIGH_OV_LG_3Y.has(m.lg) && ftLine3Y != null && ftLine3Y >= 3.0;
+const htPassed = (pHT != null && pHT >= 0.80) || htRule1_3Y || htRule2_3Y;
 const shMin = (new Set(["捷甲","波兰超","克亚甲","巴西甲"]).has(m.lg)) ? 0.91 : (m.lg === "俄超" ? 0.88 : 0.85);
 const shPassed = (pSH != null && pSH >= shMin);
 const bothProbPass = htPassed && shPassed;
 const htHits = [];
 const htCodes = [];
 if (htPassed) {
-htHits.push(`P1双半场概率模型(预测${pHTPct}%)`); htCodes.push("P1 双半场概率模型");
+if (pHT != null && pHT >= 0.80) { htHits.push(`P1双半场概率模型(预测${pHTPct}%)`); htCodes.push("P1 双半场概率模型"); }
+if (htRule1_3Y) { htHits.push(`P6高产强弱破蛋(3年1054场·83.3%)`); htCodes.push("P6 高产强弱破蛋(83.3%)"); }
+if (htRule2_3Y) { htHits.push(`P7高产深盘破蛋(3年4349场·81.6%)`); htCodes.push("P7 高产深盘破蛋(81.6%)"); }
 if (pDraw != null && pDraw < 0.22) { htHits.push(`P2低平局结构(平率${pDrawPct}%·非闷局)`); htCodes.push("P2 低平局结构"); }
-if (pOv25 >= 0.65) { htHits.push(`P3深盘大球共识(大2.5概率${(pOv25*100).toFixed(0)}%)`); htCodes.push("P3 深盘大球共识"); }
+if (pOv25 != null && pOv25 >= 0.65) { htHits.push(`P3深盘大球共识(大2.5概率${(pOv25*100).toFixed(0)}%)`); htCodes.push("P3 深盘大球共识"); }
 if (htPctEst != null && htPctEst >= lgHtBase + 4) { htHits.push(`P4主客快热基因(上${htPctEst.toFixed(0)}%)`); htCodes.push("P4 主客快热基因"); }
 if (liveDropBoost > 0) { htHits.push(`P5临场砸盘降水(+1.2%)`); htCodes.push("P5 临场砸盘降水"); }
 }
-const htIsResonance = htPassed && (bothProbPass || pHT >= 0.835 || htHits.length >= 3);
+const htEffProbPct = pHTPct != null ? Math.max(pHTPct, htRule1_3Y ? 83.3 : (htRule2_3Y ? 81.6 : pHTPct)) : (htRule1_3Y ? 83.3 : (htRule2_3Y ? 81.6 : null));
+const htIsResonance = htPassed && (bothProbPass || (htEffProbPct != null && htEffProbPct >= 83.3) || htHits.length >= 3);
 const htGrade = htIsResonance ? "S" : (htPassed ? "A" : null);
 const htBreak = {
 isHtBreak: htPassed,
 isResonance: htIsResonance,
 grade: htGrade,
 tier: htPassed ? "HOT" : null,
-prob: pHTPct,
+prob: htEffProbPct,
 hits: htHits,
 codes: htCodes,
 label: htIsResonance ? "💎S级共振·上半场高概率" : (htPassed ? "⚡A级精选·上半场进球" : ""),
@@ -5200,6 +5208,39 @@ else if (isOneSideSiege) stateLabel = (hShots >= aShots ? "⚡ 主队围攻高�
 else if (isSlow) stateLabel = "🧊 偏闷试探期";
 const preBe = m ? getBestSingleEntry(m) : null;
 const preDistTip = preBe ? preBe.distTxt : "";
+const _b3l = m?.live?.b365?.ouC, _dkl = m?.live?.dk?.ouC;
+const ftLineLive = (_b3l && _b3l[1] != null) ? Number(_b3l[1]) : ((_dkl && _dkl[1] != null) ? Number(_dkl[1]) : (m?.estLine != null ? Number(m.estLine) : null));
+const _ehL = m?.euH ?? m?.live?.b365?.euC?.[0] ?? m?.live?.dk?.euC?.[0] ?? null;
+const _eaL = m?.euA ?? m?.live?.b365?.euC?.[2] ?? m?.live?.dk?.euC?.[2] ?? null;
+const minEuLive = (_ehL > 1 && _eaL > 1) ? Math.min(_ehL, _eaL) : null;
+const SH_GOLD_LG = new Set(["匈甲","智利甲","韩K联","德甲","荷甲","中超","挪超","香港超"]);
+const LIVE_HT_POS_LG = new Set(["挪超","阿甲","泰超","比甲","苏超","欧罗巴","奥甲","阿联酋超","荷乙","希超","欧冠"]);
+if ((isHT || (min >= 43 && min <= 58)) && curG === 0) {
+  if (minEuLive != null && minEuLive < 1.45) {
+    return {
+      actionable: true, stateLabel: "🔥 中场0-0下半场金矿(85.1%)",
+      direction: "下半场大 0.5 球（单场高胜率预警）",
+      window: "50'–56' 降盘或水位≥1.75 立即切入",
+      reason: `中场0-0且赛前强弱悬殊(最低欧赔 ${minEuLive.toFixed(2)} < 1.45)，3年1,589场实测下半场有球率 85.1%（24/25/26年均84.5%+）`
+    };
+  }
+  if (ftLineLive != null && ftLineLive >= 3.0) {
+    return {
+      actionable: true, stateLabel: "🔥 中场0-0深盘下半场金矿(83.4%)",
+      direction: "下半场大 0.5 球（单场高胜率预警）",
+      window: "50'–56' 降盘或水位≥1.75 立即切入",
+      reason: `中场0-0且赛前全场终盘 ${ftLineLive.toFixed(2)} >= 3.0，3年1,591场实测下半场有球率 83.4%`
+    };
+  }
+  if (SH_GOLD_LG.has(st.lg) && ftLineLive != null && ftLineLive >= 2.5) {
+    return {
+      actionable: true, stateLabel: "🔥 中场0-0高产下半场联赛(82.8%)",
+      direction: "下半场大 0.5 球（单场高胜率预警）",
+      window: "50'–56' 切入下半场大0.5",
+      reason: `中场0-0且属高产下半场联赛(${st.lg})·终盘>=2.5，3年652场实测下半场有球率 82.8%`
+    };
+  }
+}
 if (isHT) {
 if (isMutualAttack || isOneSideSiege || totRed > 0) {
 return {
@@ -5220,6 +5261,14 @@ const preHasHt = !!m?.ev?.htBreak?.isHtBreak;
 const preHasSh = !!m?.ev?.shBreak?.isShBreak;
 const scoreDiff = Math.abs(hg - ag);
 if (min <= 45) {
+if (curG === 0 && min >= 14 && min <= 35 && LIVE_HT_POS_LG.has(st.lg) && !isSlow) {
+return {
+actionable: true, stateLabel: "💰 优选联赛0-0半场破蛋窗(正ROI)",
+direction: "上半场大 0.75 球（等走地降盘<=0.75切入）",
+window: `${min}'–35' 走地盘降至 <=0.75 立即切入`,
+reason: `${st.lg}属3年回测正ROI半场优选池（704~1,215场·破蛋68.4%~70.3%·实测ROI +4.05%~+7.58%），射门${hShots}:${aShots}`
+};
+}
 if (curG === 0 && preHasHt && min >= 15 && min <= 22 && totSot >= 2) {
 return {
 actionable: true, stateLabel: "✅ 赛前T模板+赛中射正二次确认",
