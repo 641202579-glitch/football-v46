@@ -344,14 +344,20 @@ th{position:sticky;top:0;z-index:2}
 <section id="tab-verify" class="hidden">
 <div class="panel" id="dec05RecapPanel" style="margin-bottom:14px;border:1.5px solid color-mix(in srgb, #e11d48 45%, var(--border));"></div>
 <div class="panel" style="margin-bottom:14px;">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
+<div onclick="toggleVerDailyBox()" style="display:flex;justify-content:space-between;align-items:center;cursor:pointer;user-select:none;gap:8px;">
 <div>
-<div style="font-weight:800;font-size:15px;">📅 每日实战战绩复盘</div>
-<div style="font-size:11.5px;color:var(--muted);">按比赛日期汇总上下半场引擎红黑表现，点击某天可过滤下方明细</div>
+<div style="font-weight:800;font-size:15px;display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
+<span>📅 每日实战战绩复盘</span>
+<span id="verDailySummaryBadge" class="star-chip num" style="font-size:11px;padding:1px 8px;background:var(--bg);color:var(--muted);border:1px solid var(--border);">已折叠</span>
 </div>
-<button class="pill" id="verDateResetBtn" style="font-size:11px;padding:3px 9px;display:none;" onclick="setVerDate('ALL')">显示全部日期</button>
+<div style="font-size:11.5px;color:var(--muted);margin-top:2px;">按比赛日期汇总上下半场引擎红黑表现，点击此处可展开/收起并按日筛选明细</div>
 </div>
-<div id="verDailyBox" style="display:flex;flex-direction:column;gap:7px;"></div>
+<div style="display:flex;align-items:center;gap:6px;flex-shrink:0;">
+<button class="pill" id="verDateResetBtn" style="font-size:11px;padding:3px 9px;display:none;" onclick="event.stopPropagation();setVerDate('ALL')">显示全部日期</button>
+<span id="verDailyArrow" style="font-size:11.5px;font-weight:800;color:var(--muted);padding:3px 9px;border-radius:8px;background:var(--bg-subtle);border:1px solid var(--border);">▼ 展开</span>
+</div>
+</div>
+<div id="verDailyBox" style="display:none;flex-direction:column;gap:7px;margin-top:10px;padding-top:10px;border-top:1px dashed var(--border);"></div>
 </div>
 <div class="panel" id="verAttrPanel" style="margin-bottom:14px;border:1px solid var(--border-strong);"></div>
 <div class="filter-panel">
@@ -456,20 +462,36 @@ th{position:sticky;top:0;z-index:2}
 </div>
 </section>
 <section id="tab-profile" class="hidden">
-<div id="weeklyLiveSyncBox" class="panel" style="margin-bottom:14px;border:1.5px solid var(--primary-border);background:linear-gradient(90deg,var(--primary-soft),var(--card));"></div>
+<div class="kpi-grid" id="kingTopKpis" style="margin-bottom:14px;"></div>
 <div class="panel">
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
 <div>
-<div style="font-weight:900;font-size:14.5px;color:var(--fg);">👑 王牌球队全名单 · 上/下半场破蛋率与补仓明细</div>
+<div style="font-weight:900;font-size:15px;color:var(--fg);">👑 王牌球队全名单 · 实时赛季排名 · 最新赛果与赛程直达</div>
 <div id="weeklyKingSummary" style="font-size:11.5px;color:var(--muted);margin-top:2px;"></div>
 </div>
 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
-<button class="pill active" id="kingTabBtn3" style="font-size:12px;padding:4px 12px;" onclick="pickKingTeamTab('K3')">👑 三阶王牌球队</button>
-<button class="pill" id="kingTabBtn2" style="font-size:12px;padding:4px 12px;" onclick="pickKingTeamTab('K2')">🛡️ 二阶王牌球队</button>
-<input class="input" id="kingTeamSearch" style="width:170px;padding:4px 10px;font-size:12px;" placeholder="🔍 搜联赛或队名..." oninput="renderKingTeamsGrid()" />
+<button class="icon-btn" id="kingSyncLiveBtn" style="font-size:11.5px;padding:4px 10px;border-color:var(--primary-border);color:var(--primary);font-weight:700;" onclick="syncKingLiveAll()">🔄 同步最新排名与赛果</button>
+<button class="pill active" id="kingTabBtn3" style="font-size:12px;padding:4px 12px;" onclick="pickKingTeamTab('K3')">👑 三阶王牌</button>
+<button class="pill" id="kingTabBtn2" style="font-size:12px;padding:4px 12px;" onclick="pickKingTeamTab('K2')">🛡️ 二阶王牌</button>
+<button class="pill" id="kingTabBtnUp" style="font-size:12px;padding:4px 12px;" onclick="pickKingTeamTab('UPCOMING')">🔥 近期有赛</button>
+<button class="pill" id="kingTabBtnHt" style="font-size:12px;padding:4px 12px;" onclick="pickKingTeamTab('HT_TOP')">⚡ 上半场破蛋王</button>
+<button class="pill" id="kingTabBtnSh" style="font-size:12px;padding:4px 12px;" onclick="pickKingTeamTab('SH_TOP')">🚀 下半场破蛋王</button>
 </div>
 </div>
-<div id="weeklyTopTeamsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(275px,1fr));gap:8px;"></div>
+<div class="controls-row" style="margin-bottom:12px;padding-bottom:10px;border-bottom:1px dashed var(--border);">
+<input class="input search-input" id="kingTeamSearch" style="min-width:180px;padding:6px 11px;font-size:12.5px;" placeholder="🔍 搜联赛或王牌队名（如 巴塞罗那、利雅得新月、汶莱）..." oninput="renderKingTeamsGrid()" />
+<select class="select" id="kingTeamLg" style="padding:6px 10px;font-size:12.5px;" onchange="renderKingTeamsGrid()"><option value="ALL">全部联赛</option></select>
+<select class="select" id="kingTeamSort" style="padding:6px 10px;font-size:12.5px;" onchange="renderKingTeamsGrid()">
+<option value="no00">🏆 按未出0-0率从高到低</option>
+<option value="rank">🏅 按当前赛季排名从高到低</option>
+<option value="ht1">⚡ 按上半场破蛋率从高到低</option>
+<option value="sh1">🚀 按下半场破蛋率从高到低</option>
+<option value="avgG">🔥 按场均进球从高到低</option>
+<option value="ov25">🎯 按大2.5率从高到低</option>
+<option value="roi">💰 按主盘ROI从高到低</option>
+</select>
+</div>
+<div id="weeklyTopTeamsGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(305px,1fr));gap:10px;"></div>
 </div>
 </section>
 </main>
@@ -3805,6 +3827,7 @@ rebuildRollingWindow(true);
 if (typeof runStrictRollingEval === "function") runStrictRollingEval();
 initTodayPills(); renderTodayKpis(); renderFixtures(); refreshVerifyAll();
 if (typeof renderStars === "function") renderStars();
+if (typeof renderProfileTab === "function") renderProfileTab();
 }
 return { addedFixtures, settledCount };
 }
@@ -3817,6 +3840,7 @@ rebuildRollingWindow(true);
 if (typeof runStrictRollingEval === "function") runStrictRollingEval();
 initTodayPills(); renderTodayKpis(); renderFixtures(); refreshVerifyAll();
 if (typeof renderStars === "function") renderStars();
+if (typeof renderProfileTab === "function") renderProfileTab();
 syncRollingWindowFromEspn().catch(() => {});
 }
 }
@@ -4049,6 +4073,7 @@ oddsOk += rs.filter(r => r.status === "fulfilled" && r.value).length;
 if (typeof runStrictRollingEval === "function") runStrictRollingEval();
 initTodayPills(); renderTodayKpis(); renderFixtures(); refreshVerifyAll();
 if (typeof renderStars === "function") renderStars();
+if (typeof renderProfileTab === "function") renderProfileTab();
 const now = new Date();
 const hmStr = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
 btn.textContent = `✅ 已同步 (${newAdded ? `+${newAdded}新赛 · ` : ""}${scoreSettled ? `+${scoreSettled}完场 · ` : ""}即时${oddsOk}场 · ${hmStr})`;
@@ -4066,74 +4091,270 @@ window.pickWeeklyStrat = function(k) {
 };
 window.pickKingTeamTab = function(tab) {
   _curKingTeamTab = tab;
+  const sortEl = document.getElementById("kingTeamSort");
+  if (sortEl) {
+    if (tab === "HT_TOP") sortEl.value = "ht1";
+    else if (tab === "SH_TOP") sortEl.value = "sh1";
+    else if (tab === "K3" || tab === "K2") sortEl.value = "no00";
+  }
   window.renderKingTeamsGrid();
 };
 window.toggleWeeklyAll = function() {
   _showAllWeeks = !_showAllWeeks;
   window.renderProfileTab();
 };
+function _findKingUpcomingMatch(lg, tmCn) {
+  const pool = (typeof ALL_WEEK7 !== "undefined" && ALL_WEEK7.length) ? ALL_WEEK7 : FIXTURES;
+  const cands = pool.filter(m => !m.done && !m.postponed && m.lg === lg && (m.homeCn === tmCn || m.awayCn === tmCn || cn(m.home) === tmCn || cn(m.away) === tmCn))
+    .sort((a, b) => (`${a.bjDate} ${a.bjClock}`).localeCompare(`${b.bjDate} ${b.bjClock}`));
+  return cands[0] || null;
+}
+function _findKingLatestResult(lg, tmCn) {
+  const pool = (typeof ALL_WEEK7 !== "undefined" && ALL_WEEK7.length) ? ALL_WEEK7 : FIXTURES;
+  const cands = pool.filter(m => m.done && m.ft && m.lg === lg && (m.homeCn === tmCn || m.awayCn === tmCn || cn(m.home) === tmCn || cn(m.away) === tmCn))
+    .sort((a, b) => (`${b.bjDate} ${b.bjClock}`).localeCompare(`${a.bjDate} ${a.bjClock}`));
+  return cands[0] || null;
+}
+function _findKingStanding(lg, tmCn, teamKey) {
+  const rows = (APP_DATA.standings && APP_DATA.standings[lg]) || [];
+  if (!rows.length) return null;
+  const norm = s => String(s || "").toLowerCase().replace(/[^a-z0-9\u4e00-\u9fa5]/g, "");
+  const nKey = norm(teamKey), nCn = norm(tmCn);
+  let r = rows.find(x => x[0] === teamKey || cn(x[0]) === tmCn || x[0] === tmCn);
+  if (!r) r = rows.find(x => norm(x[0]) === nKey || norm(cn(x[0])) === nCn);
+  if (!r) return null;
+  return { rk: r[1], p: r[2], w: r[3], d: r[4], l: r[5], gf: r[6], ga: r[7], pts: r[8], form5: r[26] || "" };
+}
+window.syncKingLiveAll = async function() {
+  const btn = document.getElementById("kingSyncLiveBtn");
+  if (btn) { btn.disabled = true; btn.textContent = "⏳ 同步排名与赛果中..."; }
+  try {
+    if (typeof syncHandbookStandingsFromEspn === "function") await syncHandbookStandingsFromEspn(true);
+    if (typeof syncRollingWindowFromEspn === "function") await syncRollingWindowFromEspn();
+    if (typeof autoSyncFinishedScores === "function") await autoSyncFinishedScores(true);
+    if (typeof renderProfileTab === "function") renderProfileTab();
+    if (typeof refreshVerifyAll === "function") refreshVerifyAll();
+    const now = new Date();
+    const hm = `${String(now.getHours()).padStart(2,'0')}:${String(now.getMinutes()).padStart(2,'0')}`;
+    if (btn) btn.textContent = `✅ 已同步 (${hm})`;
+  } catch (e) {
+    if (btn) btn.textContent = "⚠️ 同步失败，点击重试";
+  } finally {
+    if (btn) btn.disabled = false;
+  }
+};
+function _getKingExtraBadges(lg, tmCn) {
+  let html = "";
+  const t28 = window.TEAM_28LG_TAGS?.[lg + "|" + tmCn];
+  if (t28) {
+    const styMap = {
+      BOTH: "background:#fff1f2;color:#be123c;border:1px solid #fb7185;",
+      FAST: "background:#fff7ed;color:#c2410c;border:1px solid #fb923c;",
+      AMBUSH: "background:#fefce8;color:#a16207;border:1px solid #eab308;",
+      SHKING: "background:#f5f3ff;color:#6d28d9;border:1px solid #a78bfa;",
+      HTHIGH: "background:#ecfeff;color:#0e7490;border:1px solid #22d3ee;"
+    };
+    html += `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;${styMap[t28.c]||''}" title="${t28.d}">${t28.t}</span>`;
+  }
+  const dt = window.TEAM_DUAL_TAGS?.[lg + "|" + tmCn];
+  if (dt) {
+    const dsty = dt.c === "HT2" ? "background:#fef3c7;color:#b45309;border:1px solid #f59e0b;" : "background:#ede9fe;color:#5b21b6;border:1px solid #a78bfa;";
+    html += `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:800;white-space:nowrap;${dsty}" title="${dt.d}">${dt.t}</span>`;
+  }
+  const pk = _lookupTeamPeak(lg, tmCn);
+  if (pk) {
+    html += `<span style="display:inline-flex;align-items:center;padding:1px 6px;border-radius:999px;font-size:10px;font-weight:700;background:#f8fafc;color:#475569;border:1px solid #cbd5e1;white-space:nowrap;" title="全季最高产进球时段">🕒峰${pk}</span>`;
+  }
+  return html;
+}
 window.renderKingTeamsGrid = function() {
   const wd = window.WEEKLY_PROFIT_DATA;
   const tmGrid = document.getElementById("weeklyTopTeamsGrid");
   const sumEl = document.getElementById("weeklyKingSummary");
-  const btn3 = document.getElementById("kingTabBtn3");
-  const btn2 = document.getElementById("kingTabBtn2");
   if (!wd || !tmGrid) return;
   const list3 = wd.kings3Teams || [];
   const list2 = wd.kings2Teams || [];
-  if (btn3) {
-    btn3.textContent = `👑 三阶王牌球队 (${list3.length}支)`;
-    btn3.classList.toggle("active", _curKingTeamTab === "K3");
+  const mergedMap = new Map();
+  [...list3, ...list2].forEach(t => { const k = t[0] + "|" + t[1]; if (!mergedMap.has(k)) mergedMap.set(k, t); });
+  const allUniq = [...mergedMap.values()];
+  const upcomingCnt = allUniq.filter(t => !!_findKingUpcomingMatch(t[0], t[1])).length;
+  const setBtn = (id, txt, key) => {
+    const b = document.getElementById(id);
+    if (b) { b.textContent = txt; b.classList.toggle("active", _curKingTeamTab === key); }
+  };
+  setBtn("kingTabBtn3", `👑 三阶王牌 (${list3.length})`, "K3");
+  setBtn("kingTabBtn2", `🛡️ 二阶王牌 (${list2.length})`, "K2");
+  setBtn("kingTabBtnUp", `🔥 近期有赛 (${upcomingCnt})`, "UPCOMING");
+  setBtn("kingTabBtnHt", `⚡ 上半场破蛋王`, "HT_TOP");
+  setBtn("kingTabBtnSh", `🚀 下半场破蛋王`, "SH_TOP");
+
+  const lgSel = document.getElementById("kingTeamLg");
+  if (lgSel && lgSel.options.length <= 1) {
+    const lgs = [...new Set(allUniq.map(t => t[0]))].sort((a, b) => (APP_DATA.lgOrder.indexOf(a) + 999) - (APP_DATA.lgOrder.indexOf(b) + 999));
+    lgSel.innerHTML = `<option value="ALL">全部联赛 (${lgs.length})</option>` + lgs.map(l => `<option value="${l}">${l}</option>`).join("");
   }
-  if (btn2) {
-    btn2.textContent = `🛡️ 二阶王牌球队 (${list2.length}支)`;
-    btn2.classList.toggle("active", _curKingTeamTab === "K2");
-  }
-  const raw = _curKingTeamTab === "K2" ? list2 : list3;
+
+  let raw = _curKingTeamTab === "K2" ? list2 : (_curKingTeamTab === "K3" ? list3 : allUniq);
+  if (_curKingTeamTab === "UPCOMING") raw = allUniq.filter(t => !!_findKingUpcomingMatch(t[0], t[1]));
+  const lgF = lgSel ? lgSel.value : "ALL";
   const q = (document.getElementById("kingTeamSearch")?.value || "").trim().toLowerCase();
-  const arr = q ? raw.filter(t => (t[0] + " " + t[1]).toLowerCase().includes(q)) : raw;
-  if (sumEl && raw.length) {
-    const avgHt1 = (raw.reduce((a, b) => a + (b[8] || 0), 0) / raw.length).toFixed(1);
-    const avgSh1 = (raw.reduce((a, b) => a + (b[9] || 0), 0) / raw.length).toFixed(1);
-    const avgHt2 = (raw.reduce((a, b) => a + (b[10] || 0), 0) / raw.length).toFixed(1);
-    const avgSh2 = (raw.reduce((a, b) => a + (b[11] || 0), 0) / raw.length).toFixed(1);
-    const modeTxt = _curKingTeamTab === "K2" ? "二阶王牌实测榜（近3年真实赛果，无模拟收益）" : "三阶王牌实测榜（近3年真实赛果，无模拟收益）";
-    sumEl.innerHTML = `${modeTxt} · 共 <b>${raw.length}</b> 支｜均值：⚡上半场破蛋 <b style="color:#c2410c;">${avgHt1}%</b>（双球 ${avgHt2}%）｜🚀下半场破蛋 <b style="color:#6d28d9;">${avgSh1}%</b>（双球 ${avgSh2}%）`;
+  const sortBy = document.getElementById("kingTeamSort")?.value || "no00";
+
+  let arr = raw.filter(t => {
+    if (lgF !== "ALL" && t[0] !== lgF) return false;
+    if (q && !(t[0] + " " + t[1]).toLowerCase().includes(q)) return false;
+    return true;
+  }).map(t => {
+    const tObj = TEAM_BY_CN[t[0] + "|" + t[1]] || null;
+    const teamKey = tObj ? tObj.team : t[1];
+    return {
+      t,
+      tObj,
+      teamKey,
+      up: _findKingUpcomingMatch(t[0], t[1]),
+      lastRes: _findKingLatestResult(t[0], t[1]),
+      st: _findKingStanding(t[0], t[1], teamKey)
+    };
+  });
+
+  const cmpMap = {
+    no00: (a, b) => (b.t[3] - a.t[3]) || (b.t[4] - a.t[4]),
+    rank: (a, b) => ((a.st?.rk ?? 999) - (b.st?.rk ?? 999)) || (b.t[3] - a.t[3]),
+    ht1: (a, b) => (b.t[8] - a.t[8]) || (b.t[10] - a.t[10]),
+    sh1: (a, b) => (b.t[9] - a.t[9]) || (b.t[11] - a.t[11]),
+    avgG: (a, b) => (b.t[4] - a.t[4]) || (b.t[5] - a.t[5]),
+    ov25: (a, b) => (b.t[5] - a.t[5]) || (b.t[4] - a.t[4]),
+    roi: (a, b) => ((b.t[6] ?? -999) - (a.t[6] ?? -999)) || (b.t[3] - a.t[3])
+  };
+  arr.sort((a, b) => {
+    if (_curKingTeamTab === "UPCOMING") {
+      const tDiff = (`${a.up.bjDate} ${a.up.bjClock}`).localeCompare(`${b.up.bjDate} ${b.up.bjClock}`);
+      if (tDiff !== 0) return tDiff;
+    }
+    return (cmpMap[sortBy] || cmpMap.no00)(a, b);
+  });
+
+  if (sumEl && arr.length) {
+    const avgHt1 = (arr.reduce((s, x) => s + (x.t[8] || 0), 0) / arr.length).toFixed(1);
+    const avgSh1 = (arr.reduce((s, x) => s + (x.t[9] || 0), 0) / arr.length).toFixed(1);
+    const avgG = (arr.reduce((s, x) => s + (x.t[4] || 0), 0) / arr.length).toFixed(2);
+    const upInArr = arr.filter(x => !!x.up).length;
+    const stCnt = arr.filter(x => !!x.st).length;
+    sumEl.innerHTML = `当前筛选 <b>${arr.length}</b> 支（近7日有赛 <b style="color:#e11d48;">${upInArr}</b> 支 · 已联赛季排名 <b>${stCnt}</b> 支）｜均值：场均 <b>${avgG}</b> 球 · ⚡上半场破蛋 <b style="color:#c2410c;">${avgHt1}%</b> · 🚀下半场破蛋 <b style="color:#6d28d9;">${avgSh1}%</b>`;
+  } else if (sumEl) {
+    sumEl.textContent = "当前筛选下暂无匹配的王牌球队";
   }
-  tmGrid.innerHTML = arr.map((t, idx) => `<div style="background:var(--card);border:1px solid var(--border);border-radius:10px;padding:9px 11px;display:flex;flex-direction:column;gap:5px;">
-    <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
-      <span><span class="num" style="font-size:11px;font-weight:900;color:#b45309;margin-right:4px;">第${idx+1}名</span><span class="lg-badge" style="${lgBadgeStyle(t[0])}">${t[0]}</span> <b style="font-size:13px;">${t[1]}</b></span>
-      <span class="num" style="font-size:12.5px;font-weight:900;color:#e11d48;">未出0-0 ${t[3]}%</span>
-    </div>
-    <div class="num" style="font-size:11px;color:var(--muted);">实测 <b>${t[2]}</b> 场 · 场均 <b>${t[4]}</b> 球 · 大2.5 <b style="color:#b45309;">${t[5]}%</b> · 主盘ROI <b>${t[6]!=null?(t[6]>=0?"+"+t[6]+"%":t[6]+"%"):"无实盘"}</b></div>
-    <div class="num" style="font-size:11px;padding-top:4px;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
-      <span style="color:#c2410c;">⚡上破蛋 <b>${t[8]}%</b> <small style="color:var(--muted);">(双球${t[10]}%)</small></span>
-      <span style="color:#6d28d9;">🚀下破蛋 <b>${t[9]}%</b> <small style="color:var(--muted);">(双球${t[11]}%)</small></span>
-    </div>
-  </div>`).join("") || `<div style="color:var(--muted);font-size:12px;padding:12px;">未找到匹配的王牌球队</div>`;
+
+  tmGrid.innerHTML = arr.map(({ t, tObj, teamKey, up, lastRes, st }, idx) => {
+    const lg = t[0], tmCn = t[1];
+    const hs = _lookupTmHalf(lg, teamKey);
+    const haSplitHtml = hs
+      ? (() => {
+          const htDiff = hs[1] - hs[2], shDiff = hs[4] - hs[5];
+          const skewTag = (htDiff >= 12 || shDiff >= 12)
+            ? `<span style="padding:1px 6px;border-radius:999px;background:#fff1f2;color:#be123c;font-weight:800;font-size:10px;">🏠主场更猛</span>`
+            : ((htDiff <= -12 || shDiff <= -12)
+              ? `<span style="padding:1px 6px;border-radius:999px;background:#fff7ed;color:#c2410c;font-weight:800;font-size:10px;">✈️客场更猛</span>`
+              : `<span style="padding:1px 6px;border-radius:999px;background:#f0fdf4;color:#15803d;font-weight:700;font-size:10px;">⚖️主客均衡</span>`);
+          return `<div class="num" style="font-size:10.5px;color:var(--muted);display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:4px 7px;">
+            <span>主/客上: <b>${hs[1]}%/${hs[2]}%</b> · 下: <b>${hs[4]}%/${hs[5]}%</b></span>
+            ${skewTag}
+          </div>`;
+        })()
+      : (tObj && tObj.hOv != null && tObj.aOv != null
+        ? `<div class="num" style="font-size:10.5px;color:var(--muted);background:#f8fafc;border:1px solid #e2e8f0;border-radius:8px;padding:4px 7px;">主/客大2.5: <b>${tObj.hOv}% / ${tObj.aOv}%</b></div>`
+        : "");
+    const extraBadges = _getKingExtraBadges(lg, tmCn);
+    let stHtml = "";
+    if (st) {
+      const formHtml = st.form5 ? `<span style="display:inline-flex;gap:2px;margin-left:4px;">${String(st.form5).slice(-5).split("").map(ch => {
+        if (ch === "W") return `<span style="padding:0 3px;border-radius:3px;background:#fee2e2;color:#be123c;font-weight:800;font-size:9.5px;">胜</span>`;
+        if (ch === "D") return `<span style="padding:0 3px;border-radius:3px;background:#fef3c7;color:#b45309;font-weight:800;font-size:9.5px;">平</span>`;
+        if (ch === "L") return `<span style="padding:0 3px;border-radius:3px;background:#dcfce7;color:#15803d;font-weight:800;font-size:9.5px;">负</span>`;
+        return "";
+      }).join("")}</span>` : "";
+      stHtml = `<div class="num" style="font-size:10.5px;display:flex;justify-content:space-between;align-items:center;gap:4px;flex-wrap:wrap;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px;padding:4px 7px;color:#1e40af;">
+        <span>🏅 赛季第 <b>${st.rk}</b> 名 · ${st.p}赛 ${st.w}胜${st.d}平${st.l}负 · <b>${st.pts}分</b></span>
+        ${formHtml}
+      </div>`;
+    }
+    let lastResHtml = "";
+    if (lastRes) {
+      const isH = (lastRes.homeCn === tmCn || cn(lastRes.home) === tmCn);
+      const opp = isH ? lastRes.awayCn : lastRes.homeCn;
+      const dtShort = (lastRes.bjDate || "").slice(5);
+      lastResHtml = `<div onclick="event.stopPropagation();openDetail(${lastRes.idx})" style="font-size:10.5px;display:flex;justify-content:space-between;align-items:center;gap:6px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px;padding:4px 7px;color:#166534;">
+        <span class="num">📌 最新赛果 · ${dtShort} (${isH?'主':'客'} vs ${opp})</span>
+        <span class="num" style="font-weight:900;white-space:nowrap;">${lastRes.ft}${lastRes.ht ? ` <small style="font-weight:600;color:#475569;">(半${lastRes.ht})</small>` : ""}</span>
+      </div>`;
+    }
+    let upBanner = "";
+    let clickJs = `onclick="openTeamProfileModal('${lg}','${teamKey.replace(/\\/g,"\\\\").replace(/'/g,"\\'")}')"`;
+    if (up) {
+      const isH = (up.homeCn === tmCn || cn(up.home) === tmCn);
+      const opp = isH ? up.awayCn : up.homeCn;
+      upBanner = `<div style="background:linear-gradient(90deg,#fff1f2,#fff7ed);border:1px solid #fda4af;border-radius:8px;padding:5px 8px;font-size:11px;display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <span style="font-weight:800;color:#be123c;">🔥 即将出战 · ${up.bjTime} (${isH?'主':'客'} vs ${opp})</span>
+        <span style="font-size:10.5px;color:#e11d48;font-weight:800;white-space:nowrap;">看盘口 →</span>
+      </div>`;
+      clickJs = `onclick="openDetail(${up.idx})"`;
+    }
+    return `<div ${clickJs} style="cursor:pointer;background:var(--card);border:${up?'1.5px solid #fb7185':'1px solid var(--border)'};border-radius:12px;padding:10px 12px;display:flex;flex-direction:column;gap:6px;transition:all .16s ease;box-shadow:var(--shadow);">
+      <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;">
+        <span style="display:inline-flex;align-items:center;gap:5px;min-width:0;">
+          <span class="num" style="font-size:11px;font-weight:900;color:#b45309;">#${idx+1}</span>
+          ${crestHtml(teamKey, "sm")}
+          <span class="lg-badge" style="${lgBadgeStyle(lg)}">${lg}</span>
+          <b style="font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${tmCn}</b>
+        </span>
+        <span class="num" style="font-size:12px;font-weight:900;color:#e11d48;white-space:nowrap;">未出0-0 ${t[3]}%</span>
+      </div>
+      ${upBanner}
+      ${stHtml}
+      ${lastResHtml}
+      ${extraBadges ? `<div style="display:flex;flex-wrap:wrap;gap:4px;">${extraBadges}</div>` : ""}
+      <div class="num" style="font-size:11px;color:var(--muted);">实测 <b>${t[2]}</b> 场 · 场均 <b>${t[4]}</b> 球 · 大2.5 <b style="color:#b45309;">${t[5]}%</b> · 主盘ROI <b style="color:${t[6]>=0?'#e11d48':'#059669'};">${t[6]!=null?(t[6]>=0?"+"+t[6]+"%":t[6]+"%"):"-"}</b></div>
+      <div class="num" style="font-size:11.5px;padding-top:4px;border-top:1px dashed var(--border);display:flex;justify-content:space-between;gap:6px;flex-wrap:wrap;">
+        <span style="color:#c2410c;">⚡上破蛋 <b>${t[8]}%</b> <small style="color:var(--muted);">(双球${t[10]}%)</small></span>
+        <span style="color:#6d28d9;">🚀下破蛋 <b>${t[9]}%</b> <small style="color:var(--muted);">(双球${t[11]}%)</small></span>
+      </div>
+      ${haSplitHtml}
+    </div>`;
+  }).join("") || `<div style="grid-column:1/-1;text-align:center;color:var(--muted);font-size:12.5px;padding:24px;">当前筛选下暂无匹配的王牌球队</div>`;
 };
 window.renderProfileTab = function() {
-  const syncBox = document.getElementById("weeklyLiveSyncBox");
-  if (syncBox && typeof rebuildVerifyRows === "function") {
-    rebuildVerifyRows();
-    const ov = VERIFY_ROWS.filter(x => x.ev.isRec);
-    const ovW = ov.filter(x => pickOutcome(x) === "WIN").length;
-    const ovP = ov.filter(x => pickOutcome(x) === "PUSH").length;
-    const ovEff = ov.length - ovP;
-    const ht = VERIFY_HT_ROWS || [];
-    const htW = ht.filter(x => x.htBreakHit).length;
-    const sh = VERIFY_SH_ROWS || [];
-    const shW = sh.filter(x => x.shHit).length;
-    syncBox.innerHTML = `<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:10px;">
-      <div>
-        <div style="font-weight:900;font-size:14px;color:var(--primary-hover);">🔄 实时锁单同步（今日推荐 → 历史验证 → 周利润榜 100% 同源）</div>
-        <div style="font-size:11.5px;color:var(--muted);margin-top:2px;">近10日永久归档战绩实时同步：上半场破蛋 <b>${htW}红/${ht.length-htW}绿 (${ht.length?(100*htW/ht.length).toFixed(1):0}%)</b> ｜ 下半场破门 <b>${shW}红/${sh.length-shW}绿 (${sh.length?(100*shW/sh.length).toFixed(1):0}%)</b></div>
+  const kpiEl = document.getElementById("kingTopKpis");
+  const wd = window.WEEKLY_PROFIT_DATA;
+  if (kpiEl && wd) {
+    const list3 = wd.kings3Teams || [];
+    const list2 = wd.kings2Teams || [];
+    const mergedMap = new Map();
+    [...list3, ...list2].forEach(t => { const k = t[0] + "|" + t[1]; if (!mergedMap.has(k)) mergedMap.set(k, t); });
+    const allUniq = [...mergedMap.values()];
+    const upCnt = allUniq.filter(t => !!_findKingUpcomingMatch(t[0], t[1])).length;
+    const avgHt = allUniq.length ? (allUniq.reduce((s, t) => s + (t[8] || 0), 0) / allUniq.length).toFixed(1) : "0.0";
+    const avgSh = allUniq.length ? (allUniq.reduce((s, t) => s + (t[9] || 0), 0) / allUniq.length).toFixed(1) : "0.0";
+    kpiEl.innerHTML = `
+      <div class="kpi-card kpi-rec" onclick="pickKingTeamTab('K3')">
+        <div class="kpi-label"><span>👑 三阶王牌球队</span><span class="star-chip chip-gold">最高级</span></div>
+        <div class="kpi-val num">${list3.length} <span style="font-size:13px;font-weight:600;color:var(--muted)">支</span></div>
+        <div class="kpi-sub">近3年实测高破蛋低0-0 · 点击查看</div>
       </div>
-      <div style="display:flex;gap:6px;">
-        <button class="pill" style="font-size:11.5px;padding:4px 10px;" onclick="switchTab('today');quickPickTier('KING_TEAM');">👑 看今日王牌补仓队</button>
-        <button class="pill" style="font-size:11.5px;padding:4px 10px;" onclick="switchTab('verify');">📊 看历史明细</button>
+      <div class="kpi-card" onclick="pickKingTeamTab('K2')">
+        <div class="kpi-label"><span>🛡️ 二阶王牌球队</span><span class="star-chip chip-blue">稳健池</span></div>
+        <div class="kpi-val num" style="color:#0369a1;">${list2.length} <span style="font-size:13px;font-weight:600;color:var(--muted)">支</span></div>
+        <div class="kpi-sub">适合二阶滚球补仓 · 点击查看</div>
       </div>
-    </div>`;
+      <div class="kpi-card kpi-under" onclick="pickKingTeamTab('UPCOMING')">
+        <div class="kpi-label"><span>🔥 近7日即将出战王牌</span><span class="ht-brk-hot">可直达盘口</span></div>
+        <div class="kpi-val num" style="color:#c2410c;">${upCnt} <span style="font-size:13px;font-weight:600;color:var(--muted)">支有赛</span></div>
+        <div class="kpi-sub">点击一键筛出近期有赛王牌队</div>
+      </div>
+      <div class="kpi-card" onclick="switchTab('verify')">
+        <div class="kpi-label"><span>⚡ 全榜破蛋率均值</span><span class="star-chip chip-green">看历史验证 →</span></div>
+        <div class="kpi-val num" style="font-size:21px;color:#6d28d9;">上 ${avgHt}% / 下 ${avgSh}%</div>
+        <div class="kpi-sub">全库 ${allUniq.length} 支王牌队近3年实测均值</div>
+      </div>`;
   }
   window.renderKingTeamsGrid();
 };
@@ -4430,6 +4651,14 @@ el.innerHTML = `
 `;
 }
 function renderVerifyQuickRecs() {}
+let _verDailyOpen = false;
+window.toggleVerDailyBox = function() {
+_verDailyOpen = !_verDailyOpen;
+const box = document.getElementById("verDailyBox");
+const arrow = document.getElementById("verDailyArrow");
+if (box) box.style.display = _verDailyOpen ? "flex" : "none";
+if (arrow) arrow.textContent = _verDailyOpen ? "▲ 收起" : "▼ 展开";
+};
 function renderVerDailyBox() {
 const box = document.getElementById("verDailyBox");
 if (!box) return;
@@ -4441,6 +4670,8 @@ const dates = Array.from(new Set([
 ])).filter(Boolean).sort((a, b) => b.localeCompare(a));
 const resetBtn = document.getElementById("verDateResetBtn");
 if (resetBtn) resetBtn.style.display = curVerDate === "ALL" ? "none" : "inline-block";
+const sumBadge = document.getElementById("verDailySummaryBadge");
+if (sumBadge) sumBadge.textContent = curVerDate === "ALL" ? `共 ${dates.length} 天` : `已选 ${curVerDate}`;
 if (!dates.length) {
 box.innerHTML = `<div style="color:var(--muted);font-size:12px;">暂无按日战绩记录</div>`;
 return;
@@ -4496,20 +4727,12 @@ renderVerifyTable();
 function renderVerAttribution() {
 const el = document.getElementById("verAttrPanel");
 if (!el) return;
-const actHtLow = curVerTagFilter?.mode === "LOW80" && curVerTagFilter.half === "HT";
-const actShLow = curVerTagFilter?.mode === "LOW80" && curVerTagFilter.half === "SH";
-const htLowCnt = (typeof VERIFY_HT_ROWS !== "undefined" ? VERIFY_HT_ROWS : []).filter(x => isLowWrMatch(x, "HT")).length;
-const shLowCnt = (typeof VERIFY_SH_ROWS !== "undefined" ? VERIFY_SH_ROWS : []).filter(x => isLowWrMatch(x, "SH")).length;
-el.innerHTML = `
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
-<span style="font-size:12px;color:var(--muted);font-weight:700;">💡 点击下方任意标签行可单独筛选该标签全部比赛，或一键提取低于 80% 胜率标签：</span>
-<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-<button class="pill num" onclick="setVerLow80('HT')" style="font-size:11.5px;padding:4px 11px;font-weight:800;${actHtLow?'background:#e11d48;color:#fff;border-color:#e11d48;':'background:#fff1f2;color:#be123c;border-color:#fda4af;'}">⚠️ 上半场&lt;80%标签（P6/N4/N5/N6 · ${htLowCnt}场）</button>
-<button class="pill num" onclick="setVerLow80('SH')" style="font-size:11.5px;padding:4px 11px;font-weight:800;${actShLow?'background:#7c3aed;color:#fff;border-color:#7c3aed;':'background:#f5f3ff;color:#6d28d9;border-color:#c4b5fd;'}">⚠️ 下半场&lt;80%标签（M5/SH6等 · ${shLowCnt}场）</button>
-${curVerTagFilter ? `<button class="pill" onclick="clearVerTagFilter()" style="font-size:11.5px;padding:4px 10px;font-weight:700;">✕ 清除标签筛选</button>` : ""}
-</div>
-</div>
-<div class="dual-rec-grid" style="margin-bottom:0;align-items:start;">${renderHalfCumWinBoard("HT")}${renderHalfCumWinBoard("SH")}</div>`;
+const clearBar = curVerTagFilter
+? `<div style="display:flex;justify-content:flex-end;align-items:center;margin-bottom:8px;">
+<button class="pill" onclick="clearVerTagFilter()" style="font-size:11.5px;padding:4px 10px;font-weight:700;">✕ 清除标签筛选</button>
+</div>`
+: "";
+el.innerHTML = `${clearBar}<div class="dual-rec-grid" style="margin-bottom:0;align-items:start;">${renderHalfCumWinBoard("HT")}${renderHalfCumWinBoard("SH")}</div>`;
 }
 function refreshVerifyAll() {
 rebuildVerifyRows();
@@ -5453,6 +5676,7 @@ if (okCount > 0) {
 try { localStorage.setItem(HB_CACHE_KEY, JSON.stringify(cacheObj)); } catch (e) {}
 initHandbook();
 if (curHbLg) renderLeagueDetail(curHbLg);
+if (typeof renderProfileTab === "function") renderProfileTab();
 updateHbSyncStatusText(cacheObj);
 } else {
 updateHbSyncStatusText(loadHandbookCache(), isManual ? "⚠️ 联网同步失败（请检查网络环境或稍后重试），当前展示本地基准数据" : null);
