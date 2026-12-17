@@ -331,8 +331,9 @@ th{position:sticky;top:0;z-index:2}
 <option value="NO">🚫 仅看 不推荐 / 避雷屏蔽</option>
 </select>
 <select class="select" id="fxSort">
+<option value="winrate" selected>🏆 按推荐胜率从高到低（胜率高的在最上面 · 默认）</option>
 <option value="time">⏱️ 待赛在前·按北京时间排序（已完赛置底）</option>
-<option value="score">🏆 按综合评分排序（待赛在前·已完赛置底）</option>
+<option value="score">📊 按综合评分排序（待赛在前·已完赛置底）</option>
 <option value="odds">💰 按大2.5赔率从高到低（待赛在前·已完赛置底）</option>
 </select>
 </div>
@@ -2363,7 +2364,7 @@ ${shSubLine}
 </div>
 </div>`;
 }
-let curLg = "ALL", curTier = "HTBRK", curSort = "time", curSearch = "";
+let curLg = "ALL", curTier = "HTBRK", curSort = "winrate", curSearch = "";
 function dayFriendly(d) {
 const wkNames = ["周日","周一","周二","周三","周四","周五","周六"];
 const dt = new Date(d + "T00:00:00+08:00");
@@ -2518,11 +2519,58 @@ return `<button class="pill ${act?'active':''}" ${st} onclick="setRoundLg('${l}'
 }
 window.setTodayDay = d => { curDay = d; curLg = "ALL"; initTodayPills(); renderTodayKpis(); renderFixtures(); };
 window.setRoundLg = l => { curLg = l; initTodayPills(); renderFixtures(); };
-function sortMatches(arr) {
+function getMatchHalfWinRate(m, halfHint = "") {
+const h = halfHint || (curTier === "HTBRK" ? "HT" : (curTier === "SHBRK" ? "SH" : ""));
+if (h === "HT") return m.ev?.htBreak?.prob ?? 0;
+if (h === "SH") return m.ev?.shBreak?.prob ?? 0;
+return Math.max(m.ev?.htBreak?.prob ?? 0, m.ev?.shBreak?.prob ?? 0);
+}
+function renderHalfCumWinBoard(half) {
+const isHt = half === "HT";
+const rows = isHt ? (typeof VERIFY_HT_ROWS !== "undefined" ? VERIFY_HT_ROWS : []) : (typeof VERIFY_SH_ROWS !== "undefined" ? VERIFY_SH_ROWS : []);
+const hitFn = r => isHt ? !!r.htBreakHit : !!r.shHit;
+const brkFn = r => isHt ? r.ev?.htBreak : r.ev?.shBreak;
+const totN = rows.length, totW = rows.filter(hitFn).length;
+const totPct = totN ? (100 * totW / totN).toFixed(1) : "0.0";
+const oldRows = rows.filter(r => !brkFn(r)?.isPureNewModel);
+const oldN = oldRows.length, oldW = oldRows.filter(hitFn).length;
+const oldPct = oldN ? (100 * oldW / oldN).toFixed(1) : "-";
+const newRows = rows.filter(r => !!brkFn(r)?.isNewModel);
+const newN = newRows.length, newW = newRows.filter(hitFn).length;
+const newPct = newN ? (100 * newW / newN).toFixed(1) : "-";
+const tagMap = _getLiveTagWinMap(half);
+const tagArr = Object.entries(tagMap)
+.map(([code, st]) => ({ code, w: st.w, n: st.n, pct: st.n ? (100 * st.w / st.n) : 0 }))
+.sort((a, b) => (b.pct - a.pct) || (b.n - a.n));
+const accent = isHt ? "#c2410c" : "#6d28d9";
+const bg = isHt ? "#fffaf5" : "#faf5ff";
+const bd = isHt ? "#fdba74" : "#c4b5fd";
+const pillBg = isHt ? "#fff7ed" : "#f5f3ff";
+const tagHtml = tagArr.length
+? tagArr.map(t => `<span class="num" style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:${pillBg};color:${accent};border:1px solid ${bd};white-space:nowrap;">${isHt?'⚡':'🚀'}${t.code} · <b>${t.pct.toFixed(1)}%</b> (${t.w}红${t.n-t.w}绿)</span>`).join("")
+: `<span style="font-size:11.5px;color:var(--muted);">暂无已完赛标签样本，开赛完场后自动累计统计</span>`;
+return `<div style="grid-column:1 / -1;background:${bg};border:1.5px solid ${bd};border-radius:14px;padding:11px 15px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
+<span style="font-weight:900;font-size:13.5px;color:${accent};">📊 ${isHt?'上半场':'下半场'}累计推送实盘胜率（含原推荐逻辑 + 新增推荐逻辑 · 按胜率从高到低）</span>
+<div class="num" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;font-weight:800;">
+<span style="padding:2px 9px;border-radius:999px;background:${accent};color:#fff;">全部累计：${totW}红${totN-totW}绿 · ${totPct}%</span>
+<span style="padding:2px 9px;border-radius:999px;background:#fff;color:${accent};border:1px solid ${bd};">原逻辑：${oldN?`${oldW}红${oldN-oldW}绿 (${oldPct}%)`:'暂无'}</span>
+<span style="padding:2px 9px;border-radius:999px;background:#fff;color:#0284c7;border:1px solid #93c5fd;">新增逻辑：${newN?`${newW}红${newN-newW}绿 (${newPct}%)`:'暂无'}</span>
+</div>
+</div>
+<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">${tagHtml}</div>
+</div>`;
+}
+function sortMatches(arr, halfHint = "") {
 const copy = [...arr];
 copy.sort((a, b) => {
 const finA = (a.done || a.postponed) ? 1 : 0, finB = (b.done || b.postponed) ? 1 : 0;
 if (finA !== finB) return finA - finB;
+if (curSort === "winrate") {
+const wDiff = getMatchHalfWinRate(b, halfHint) - getMatchHalfWinRate(a, halfHint);
+if (Math.abs(wDiff) > 0.01) return wDiff;
+return (a.bjDate + a.bjClock).localeCompare(b.bjDate + b.bjClock);
+}
 if (curSort === "time") {
 const tDiff = (a.bjDate + a.bjClock).localeCompare(b.bjDate + b.bjClock);
 if (tDiff !== 0) return tDiff;
@@ -2559,8 +2607,8 @@ if (!be) return;
 if (be.half === "HT") htArr.push(x);
 else shArr.push(x);
 });
-const htSorted = sortMatches(htArr, false);
-const shSorted = sortMatches(shArr, false);
+const htSorted = sortMatches(htArr, "HT");
+const shSorted = sortMatches(shArr, "SH");
 const hDone = htSorted.filter(x => x.done && x.htBreakHit != null), hHit = hDone.filter(x => x.htBreakHit).length;
 const sDone = shSorted.filter(x => x.done && x.shHit != null), sHit = sDone.filter(x => x.shHit).length;
 const hStat = hDone.length ? `完赛 ${hHit}红 ${hDone.length-hHit}绿 · 胜率 ${(100*hHit/hDone.length).toFixed(1)}%` : `待开赛 ${htSorted.length} 场`;
@@ -2588,17 +2636,17 @@ if (curTier === "VALUE_GEM" && !getValueGemInfo(x)) return false;
 if (curTier === "NO" && (x.ev.htBreak?.isHtBreak || x.ev.shBreak?.isShBreak)) return false;
 return true;
 });
-list = sortMatches(list, false);
 const cardMode = curTier === "HTBRK" ? "HT" : (curTier === "SHBRK" ? "SH" : "");
+list = sortMatches(list, cardMode);
 let secBanner = "";
 if (curTier === "HTBRK") {
 const hDone = list.filter(x => x.done && x.htBreakHit != null), hHit = hDone.filter(x => x.htBreakHit).length;
-const hStat = hDone.length ? `完赛 ${hHit}红 ${hDone.length-hHit}绿 · 胜率 ${(100*hHit/hDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 样本外胜率 83.4%`;
-secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#c2410c;"><span>⚡ 上半场推荐版面（共 ${list.length} 场 · 每张卡片已展示上半场标签胜率）</span><span class="num" style="font-size:14px;">${hStat}</span></div>`;
+const hStat = hDone.length ? `本栏完赛 ${hHit}红 ${hDone.length-hHit}绿 · 胜率 ${(100*hHit/hDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
+secBanner = renderHalfCumWinBoard("HT") + `<div class="sec-divider" style="background:linear-gradient(90deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#c2410c;"><span>⚡ 上半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${hStat}</span></div>`;
 } else if (curTier === "SHBRK") {
 const sDone = list.filter(x => x.done && x.shHit != null), sHit = sDone.filter(x => x.shHit).length;
-const sStat = sDone.length ? `完赛 ${sHit}红 ${sDone.length-sHit}绿 · 胜率 ${(100*sHit/sDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 样本外胜率 88.7%`;
-secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#f5f3ff,#ede9fe);border:1.5px solid #8b5cf6;color:#6d28d9;"><span>🚀 下半场推荐版面（共 ${list.length} 场 · 每张卡片已展示下半场标签胜率）</span><span class="num" style="font-size:14px;">${sStat}</span></div>`;
+const sStat = sDone.length ? `本栏完赛 ${sHit}红 ${sDone.length-sHit}绿 · 胜率 ${(100*sHit/sDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
+secBanner = renderHalfCumWinBoard("SH") + `<div class="sec-divider" style="background:linear-gradient(90deg,#f5f3ff,#ede9fe);border:1.5px solid #8b5cf6;color:#6d28d9;"><span>🚀 下半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${sStat}</span></div>`;
 }
 el.innerHTML = list.length ? (secBanner + list.map(x => matchCardHtml(x, cardMode)).join("")) : (secBanner + `<div class="empty-tip">当前筛选下暂无场次，可切换另一版面或选择「显示全部比赛」。</div>`);
 }
