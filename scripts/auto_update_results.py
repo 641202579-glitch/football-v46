@@ -1,8 +1,10 @@
 # -*- coding: utf-8 -*-
 """
-GitHub Actions 定时自动更新脚本：
-从 ESPN Scoreboard API 与 Titan007 Over_YYYYMMDD.htm 拉取近 4 日已完赛场次的
-全场比分 (ftResults) 与半场比分 (htResults)，写回 index.html。
+GitHub Actions 全自动更新脚本（完赛赛果 + 未来7天新赛程与即时赔率）：
+1. 从 ESPN Scoreboard API 与 Titan007 Over_YYYYMMDD.htm 拉取近 4 日已完赛场次的
+   全场比分 (ftResults) 与半场比分 (htResults)。
+2. 从 ESPN Scoreboard API 拉取未来 7 天（含 43 个已接入联赛：匈甲/亚冠/智利甲等）
+   的新赛程与 DraftKings 初/即时赔率，写入 APP_DATA.next 与 APP_DATA.live。
 """
 import concurrent.futures
 import datetime
@@ -22,6 +24,69 @@ def norm(s: str) -> str:
     return s
 
 
+def am_to_dec(s):
+    if s is None:
+        return None
+    st = str(s).strip().upper()
+    if st in ("EVEN", "PK"):
+        return 2.0
+    try:
+        v = float(st)
+    except Exception:
+        return None
+    if v > 0:
+        return round(1 + v / 100, 2)
+    if v < 0:
+        return round(1 + 100 / abs(v), 2)
+    return None
+
+
+def parse_dk_odds(comp):
+    odds_arr = comp.get("odds") or []
+    if not odds_arr:
+        return None
+    o = odds_arr[0]
+    dk = {}
+    ml = o.get("moneyline") or {}
+    if ml:
+        hO, dO, aO = am_to_dec((ml.get("home") or {}).get("open", {}).get("odds")), am_to_dec((ml.get("draw") or {}).get("open", {}).get("odds")), am_to_dec((ml.get("away") or {}).get("open", {}).get("odds"))
+        hC, dC, aC = am_to_dec((ml.get("home") or {}).get("close", {}).get("odds")), am_to_dec((ml.get("draw") or {}).get("close", {}).get("odds")), am_to_dec((ml.get("away") or {}).get("close", {}).get("odds"))
+        if hO and dO and aO:
+            dk["euO"] = [hO, dO, aO]
+        if hC and dC and aC:
+            dk["euC"] = [hC, dC, aC]
+    sp = o.get("pointSpread") or {}
+    if sp:
+        hO, aO = am_to_dec((sp.get("home") or {}).get("open", {}).get("odds")), am_to_dec((sp.get("away") or {}).get("open", {}).get("odds"))
+        hC, aC = am_to_dec((sp.get("home") or {}).get("close", {}).get("odds")), am_to_dec((sp.get("away") or {}).get("close", {}).get("odds"))
+        try:
+            lO = float(str((sp.get("home") or {}).get("open", {}).get("line", "")))
+        except Exception:
+            lO = None
+        try:
+            lC = float(str((sp.get("home") or {}).get("close", {}).get("line", "")))
+        except Exception:
+            lC = None
+        if hO and aO and lO is not None:
+            dk["ahO"] = [hO, lO, aO]
+        if hC and aC and lC is not None:
+            dk["ahC"] = [hC, lC, aC]
+    tot = o.get("total") or {}
+    if tot:
+        ovO, unO = am_to_dec((tot.get("over") or {}).get("open", {}).get("odds")), am_to_dec((tot.get("under") or {}).get("open", {}).get("odds"))
+        ovC, unC = am_to_dec((tot.get("over") or {}).get("close", {}).get("odds")), am_to_dec((tot.get("under") or {}).get("close", {}).get("odds"))
+        def grab_line(s):
+            m = re.search(r"[-+]?\d+(?:\.\d+)?", str(s or ""))
+            return float(m.group(0)) if m else None
+        tlO = grab_line((tot.get("over") or {}).get("open", {}).get("line"))
+        tlC = grab_line((tot.get("over") or {}).get("close", {}).get("line"))
+        if ovO and unO and tlO is not None:
+            dk["ouO"] = [ovO, tlO, unO]
+        if ovC and unC and tlC is not None:
+            dk["ouC"] = [ovC, tlC, unC]
+    return dk if dk else None
+
+
 def fetch_espn_scores(slug: str, date_range: str):
     out = []
     url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={date_range}&limit=100"
@@ -29,50 +94,61 @@ def fetch_espn_scores(slug: str, date_range: str):
         req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
         j = json.loads(urllib.request.urlopen(req, timeout=12).read().decode("utf-8"))
         for ev in j.get("events", []):
+            eid = str(ev.get("id") or "")
             comp = (ev.get("competitions") or [{}])[0]
             st = (comp.get("status") or {}).get("type") or {}
-            if not st.get("completed"):
-                continue
+            completed = bool(st.get("completed"))
             dt_utc = ev.get("date", "")
             try:
                 dt_obj = datetime.datetime.fromisoformat(dt_utc.replace("Z", "+00:00")) + datetime.timedelta(hours=8)
                 bj_date = dt_obj.strftime("%Y-%m-%d")
+                bj_time = dt_obj.strftime("%H:%M")
             except Exception:
-                bj_date = dt_utc[:10]
+                bj_date, bj_time = dt_utc[:10], "00:00"
 
             comps = comp.get("competitors") or []
             if len(comps) != 2:
                 continue
             home_c = next((c for c in comps if c.get("homeAway") == "home"), comps[0])
             away_c = next((c for c in comps if c.get("homeAway") == "away"), comps[1])
+            h_disp = home_c.get("team", {}).get("shortDisplayName") or home_c.get("team", {}).get("displayName", "")
+            a_disp = away_c.get("team", {}).get("shortDisplayName") or away_c.get("team", {}).get("displayName", "")
             h_names = [home_c.get("team", {}).get("displayName", ""), home_c.get("team", {}).get("shortDisplayName", ""), home_c.get("team", {}).get("name", "")]
             a_names = [away_c.get("team", {}).get("displayName", ""), away_c.get("team", {}).get("shortDisplayName", ""), away_c.get("team", {}).get("name", "")]
-            ft_str = f"{home_c.get('score')}-{away_c.get('score')}"
 
-            ht_str = None
-            hls = home_c.get("linescores") or []
-            als = away_c.get("linescores") or []
-            if hls and als and hls[0].get("value") is not None and als[0].get("value") is not None:
-                ht_str = f"{int(hls[0]['value'])}-{int(als[0]['value'])}"
-            else:
-                dets = comp.get("details") or []
-                h_id, a_id = home_c.get("id"), away_c.get("id")
-                hh, ha, has_det = 0, 0, False
-                for d in dets:
-                    if d.get("scoringPlay"):
-                        has_det = True
-                        clk = (d.get("clock") or {}).get("value", 9999)
-                        disp = str((d.get("clock") or {}).get("displayValue", ""))
-                        if clk <= 2700 or disp.startswith("45'"):
-                            tid = (d.get("team") or {}).get("id")
-                            if tid == h_id:
-                                hh += 1
-                            elif tid == a_id:
-                                ha += 1
-                if has_det or ft_str == "0-0":
-                    ht_str = f"{hh}-{ha}"
+            ft_str, ht_str = None, None
+            if completed:
+                ft_str = f"{home_c.get('score')}-{away_c.get('score')}"
+                hls = home_c.get("linescores") or []
+                als = away_c.get("linescores") or []
+                if hls and als and hls[0].get("value") is not None and als[0].get("value") is not None:
+                    ht_str = f"{int(hls[0]['value'])}-{int(als[0]['value'])}"
+                else:
+                    dets = comp.get("details") or []
+                    h_id, a_id = home_c.get("id"), away_c.get("id")
+                    hh, ha, has_det = 0, 0, False
+                    for d in dets:
+                        if d.get("scoringPlay"):
+                            has_det = True
+                            clk = (d.get("clock") or {}).get("value", 9999)
+                            disp = str((d.get("clock") or {}).get("displayValue", ""))
+                            if clk <= 2700 or disp.startswith("45'"):
+                                tid = (d.get("team") or {}).get("id")
+                                if tid == h_id:
+                                    hh += 1
+                                elif tid == a_id:
+                                    ha += 1
+                    if has_det or ft_str == "0-0":
+                        ht_str = f"{hh}-{ha}"
 
-            out.append((bj_date, h_names, a_names, ft_str, ht_str))
+            dk = parse_dk_odds(comp)
+            out.append({
+                "eid": eid, "slug": slug, "completed": completed,
+                "bj_date": bj_date, "bj_time": bj_time,
+                "h_disp": h_disp, "a_disp": a_disp,
+                "h_names": h_names, "a_names": a_names,
+                "ft": ft_str, "ht": ht_str, "dk": dk,
+            })
     except Exception:
         pass
     return out
@@ -113,13 +189,53 @@ def main():
 
     bj_now = datetime.datetime.now(datetime.timezone.utc) + datetime.timedelta(hours=8)
     bj_today = bj_now.strftime("%Y-%m-%d")
-    date_range = f"{(bj_now - datetime.timedelta(days=4)).strftime('%Y%m%d')}-{bj_now.strftime('%Y%m%d')}"
+    bj_min_keep = (bj_now - datetime.timedelta(days=10)).strftime("%Y-%m-%d")
+    bj_max_next = (bj_now + datetime.timedelta(days=7)).strftime("%Y-%m-%d")
+    date_range = f"{(bj_now - datetime.timedelta(days=4)).strftime('%Y%m%d')}-{(bj_now + datetime.timedelta(days=7)).strftime('%Y%m%d')}"
     ymds = [(bj_now - datetime.timedelta(days=i)).strftime("%Y%m%d") for i in range(4)]
 
     ft_res = app.get("ftResults", {})
     ht_res = app.get("htResults", {})
     cn_map = app.get("cn", {})
+    live_map = app.get("live", {})
+    nxt = app.get("next", [])
 
+    # Fetch ESPN window (-4d ~ +7d) for ALL 43 ESPN leagues
+    espn_by_lg = {}
+    with concurrent.futures.ThreadPoolExecutor(max_workers=10) as ex:
+        futs = {ex.submit(fetch_espn_scores, slug, date_range): lg for lg, slug in espn_slugs.items()}
+        for fut in concurrent.futures.as_completed(futs):
+            espn_by_lg[futs[fut]] = fut.result()
+
+    # 1. Sync upcoming fixtures (bj_today ~ +7d) into next & live
+    existing_next_keys = {(r[0], r[2], norm(r[4]), norm(r[5])) for r in nxt}
+    existing_fx_keys = {(r[0], r[1], norm(r[5]), norm(r[6])) for r in app.get("fx", [])}
+    added_next = 0
+    updated_live = 0
+
+    for lg, events in espn_by_lg.items():
+        for ev in events:
+            if ev["bj_date"] < bj_today or ev["bj_date"] > bj_max_next:
+                continue
+            if not ev["h_disp"] or not ev["a_disp"]:
+                continue
+            bk_key = f"{lg}|{ev['bj_date']}|{ev['h_disp']}|{ev['a_disp']}"
+            n_key = (lg, ev["bj_date"], norm(ev["h_disp"]), norm(ev["a_disp"]))
+            if n_key not in existing_next_keys and n_key not in existing_fx_keys:
+                nxt.append([lg, 0, ev["bj_date"], ev["bj_time"], ev["h_disp"], ev["a_disp"], ev["bj_date"]])
+                existing_next_keys.add(n_key)
+                added_next += 1
+            if ev["eid"] and (ev["dk"] or bk_key not in live_map):
+                cur = live_map.get(bk_key) or {"slug": ev["slug"], "eid": ev["eid"], "b365": None}
+                if ev["dk"]:
+                    cur["dk"] = ev["dk"]
+                live_map[bk_key] = cur
+                updated_live += 1
+
+    # Trim stale next older than 10 days
+    nxt = [r for r in nxt if r[2] >= bj_min_keep]
+
+    # 2. Settle finished FT & HT scores
     pending = []
     seen = set()
     for row in app.get("fx", []):
@@ -129,7 +245,7 @@ def main():
             if k not in ft_res and k not in seen:
                 seen.add(k)
                 pending.append((lg, dt, h, a, k))
-    for row in app.get("next", []):
+    for row in nxt:
         lg, dt, tm, h, a = row[0], row[2], row[3], row[4], row[5]
         if dt <= bj_today:
             k = f"{lg}|{dt}|{h}|{a}"
@@ -137,35 +253,27 @@ def main():
                 seen.add(k)
                 pending.append((lg, dt, h, a, k))
 
-    if not pending:
-        print("No pending matches <= today.")
-        return
-
-    needed_lgs = {p[0] for p in pending if p[0] in espn_slugs}
-    espn_by_lg = {}
-    with concurrent.futures.ThreadPoolExecutor(max_workers=8) as ex:
-        futs = {ex.submit(fetch_espn_scores, espn_slugs[lg], date_range): lg for lg in needed_lgs}
-        for fut in concurrent.futures.as_completed(futs):
-            espn_by_lg[futs[fut]] = fut.result()
-
     titan_rows = []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
-        for res in ex.map(fetch_titan_over, ymds):
-            titan_rows.extend(res)
+    if pending:
+        with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
+            for res in ex.map(fetch_titan_over, ymds):
+                titan_rows.extend(res)
 
-    updated = 0
+    updated_scores = 0
     for lg, dt, h, a, k in pending:
         h_cn, a_cn = cn_map.get(h, h), cn_map.get(a, a)
         nh, na, nh_cn, na_cn = norm(h), norm(a), norm(h_cn), norm(a_cn)
         matched_ft, matched_ht = None, None
 
-        for bj_d, h_names, a_names, ft_s, ht_s in espn_by_lg.get(lg, []):
-            if abs((datetime.date.fromisoformat(bj_d) - datetime.date.fromisoformat(dt)).days) > 1:
+        for ev in espn_by_lg.get(lg, []):
+            if not ev["completed"]:
                 continue
-            hn_set = {norm(x) for x in h_names if x}
-            an_set = {norm(x) for x in a_names if x}
+            if abs((datetime.date.fromisoformat(ev["bj_date"]) - datetime.date.fromisoformat(dt)).days) > 1:
+                continue
+            hn_set = {norm(x) for x in ev["h_names"] if x}
+            an_set = {norm(x) for x in ev["a_names"] if x}
             if (nh in hn_set or any(nh in x or x in nh for x in hn_set if len(x) >= 4)) and (na in an_set or any(na in x or x in na for x in an_set if len(x) >= 4)):
-                matched_ft, matched_ht = ft_s, ht_s
+                matched_ft, matched_ht = ev["ft"], ev["ht"]
                 break
 
         if not matched_ft:
@@ -179,20 +287,21 @@ def main():
             ft_res[k] = matched_ft
             if matched_ht:
                 ht_res[k] = matched_ht
-            updated += 1
-            print(f"Settled: {k} -> FT {matched_ft} (HT {matched_ht})")
+            updated_scores += 1
 
-    if updated > 0:
+    if updated_scores > 0 or added_next > 0 or updated_live > 0:
         app["ftResults"] = ft_res
         app["htResults"] = ht_res
+        app["next"] = nxt
+        app["live"] = live_map
         app["gen"] = bj_now.strftime("%Y-%m-%d %H:%M")
         new_json = json.dumps(app, ensure_ascii=False, separators=(",", ":"))
         html = html[:m.start(2)] + new_json + html[m.end(2):]
         with open(HTML_PATH, "w", encoding="utf-8") as f:
             f.write(html)
-        print(f"Saved {updated} updated results to index.html")
+        print(f"Updated! scores={updated_scores}, added_next={added_next}, updated_live={updated_live}, total_next={len(nxt)}")
     else:
-        print("No new finished results found.")
+        print("No changes needed.")
 
 
 if __name__ == "__main__":
