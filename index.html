@@ -574,7 +574,17 @@ return `background:${c.fg};color:#ffffff;border-color:${c.fg};box-shadow:0 4px 1
 }
 return `background:${c.bg};color:${c.fg};border-color:${c.bd};font-weight:700;`;
 }
-function cn(enName) { return CN_MAP[enName] || enName || ""; }
+function _normTeamKey(s) {
+  return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[-_.\s'\u2019]+/g, "");
+}
+const _CN_NORM = {};
+Object.keys(CN_MAP).forEach(k => { const nk = _normTeamKey(k); if (nk && !_CN_NORM[nk]) _CN_NORM[nk] = CN_MAP[k]; });
+const _LOGO_NORM = {};
+Object.keys(LOGO_MAP).forEach(k => { const nk = _normTeamKey(k); if (nk && !_LOGO_NORM[nk]) _LOGO_NORM[nk] = LOGO_MAP[k]; });
+function cn(enName) {
+  if (!enName) return "";
+  return CN_MAP[enName] || _CN_NORM[_normTeamKey(enName)] || enName;
+}
 function fmtDec(v) { return (v != null && !isNaN(v)) ? Number(v).toFixed(2) : "-"; }
 function fmtAh(v) {
 if (v == null || isNaN(v)) return "-";
@@ -687,7 +697,7 @@ return { euO, euC, euSrc, ahO, ahC, ahSrc, ouO, ouC, ouSrc };
 function hashColor(s) { let h=0; for(let i=0;i<s.length;i++) h=(h*31+s.charCodeAt(i))>>>0; return PALETTE[h%PALETTE.length]; }
 function crestHtml(enName, size = "") {
 const cname = cn(enName);
-const url = LOGO_MAP[enName] || LOGO_MAP[cname] || "";
+const url = LOGO_MAP[enName] || LOGO_MAP[cname] || _LOGO_NORM[_normTeamKey(enName)] || _LOGO_NORM[_normTeamKey(cname)] || "";
 const abbr = cname.replace(/[^一-龥A-Za-z0-9]/g, "").slice(0, 2) || "?";
 const bg = hashColor(enName || cname);
 const cls = size ? `crest-wrap ${size}` : "crest-wrap";
