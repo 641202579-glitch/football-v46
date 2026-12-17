@@ -317,6 +317,7 @@ th{position:sticky;top:0;z-index:2}
 <input class="input search-input" id="fxSearch" placeholder="搜索中文/英文队名或联赛（如 神户胜利船、广岛三箭、沙尔克、拜仁、利物浦）..." />
 <select class="select" id="tierFilter">
 <option value="HTBRK" selected>⚡ 上半场推荐版面（P(上半场) ≥ 80% · 默认）</option>
+<option value="HT_FOCUS">⚠️ 胜率&lt;80%标签专池（上P6/P5/N4-6 · 下M5/SH6）</option>
 <option value="SHBRK">🚀 下半场推荐版面（P(下半场) ≥ 85%）</option>
 <option value="PICK">🎯 每场唯一精准买入点（上下半场合并视图）</option>
 <option value="RES_S">💎 仅看 S级双标签共振（2+模板重叠 · 最高胜率）</option>
@@ -338,13 +339,11 @@ th{position:sticky;top:0;z-index:2}
 </select>
 </div>
 </div>
-<div id="threePageTabs" class="dual-rec-grid" style="margin-bottom:12px;"></div>
 <div class="match-list" id="matchList"></div>
 </section>
 <section id="tab-verify" class="hidden">
 <div class="panel" id="dec05RecapPanel" style="margin-bottom:14px;border:1.5px solid color-mix(in srgb, #e11d48 45%, var(--border));"></div>
-<div class="dual-rec-grid" style="margin-bottom:14px;">
-<div class="panel" style="margin-bottom:0;">
+<div class="panel" style="margin-bottom:14px;">
 <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
 <div>
 <div style="font-weight:800;font-size:15px;">📅 每日实战战绩复盘</div>
@@ -353,17 +352,6 @@ th{position:sticky;top:0;z-index:2}
 <button class="pill" id="verDateResetBtn" style="font-size:11px;padding:3px 9px;display:none;" onclick="setVerDate('ALL')">显示全部日期</button>
 </div>
 <div id="verDailyBox" style="display:flex;flex-direction:column;gap:7px;"></div>
-</div>
-<div class="panel" style="margin-bottom:0;">
-<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
-<div>
-<div style="font-weight:800;font-size:15px;" id="verLgBoardTitle">🏆 联赛红黑榜（当前引擎）</div>
-<div style="font-size:11.5px;color:var(--muted);">按胜率降序排列，红单王与踩坑联赛一眼可见，点击可筛选</div>
-</div>
-<button class="pill" id="verLgResetBtn" style="font-size:11px;padding:3px 9px;display:none;" onclick="pickVerLg('ALL')">显示全部联赛</button>
-</div>
-<div id="verLgSummary" style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;"></div>
-</div>
 </div>
 <div class="panel" id="verAttrPanel" style="margin-bottom:14px;border:1px solid var(--border-strong);"></div>
 <div class="filter-panel">
@@ -2461,8 +2449,18 @@ ${act ? `<span style="font-size:11px;padding:2px 8px;border-radius:999px;backgro
 <div class="num" style="font-size:12.5px;margin-top:4px;font-weight:700;opacity:0.9;">${sub}</div>
 </button>`;
 };
+const focusList = pool.filter(x => isLowWrMatch(x, "ALL"));
+const focusDone = focusList.filter(x => x.done && (x.htBreakHit != null || x.shHit != null));
+const focusHit = focusDone.filter(x => isLowWrMatch(x, "HT") ? !!x.htBreakHit : !!x.shHit).length;
+const focusRate = focusDone.length ? (100 * focusHit / focusDone.length).toFixed(1) : null;
+const allLowHt = allHt.filter(x => isLowWrMatch(x, "HT"));
+const allLowSh = allSh.filter(x => isLowWrMatch(x, "SH"));
+const allLowN = allLowHt.length + allLowSh.length;
+const allLowW = allLowHt.filter(x => x.htBreakHit).length + allLowSh.filter(x => x.shHit).length;
+const allLowPct = allLowN ? (100 * allLowW / allLowN).toFixed(1) : "0.0";
 tabEl.innerHTML =
 mkTab("HTBRK", "⚡", "上半场推荐版面", `本版面 ${htList.length} 场 · ${htRate!=null?`当期胜率 ${htRate}% (${htHit}红${htDone.length-htHit}绿)`:`实盘累计胜率 ${allHtPct}% (${allHtW}/${allHt.length}) · 回测83.4%`}`, "linear-gradient(135deg,#fff7ed,#ffedd5)", "#ea580c", "#c2410c") +
+mkTab("HT_FOCUS", "⚠️", "胜率<80%标签专池", `单独提取 ${focusList.length} 场（上P6/P5/N4-6 · 下M5/SH6）· 累计 ${allLowPct}%`, "linear-gradient(135deg,#fff1f2,#ffe4e6)", "#e11d48", "#be123c") +
 mkTab("SHBRK", "🚀", "下半场推荐版面", `本版面 ${shList.length} 场 · ${shRate!=null?`当期胜率 ${shRate}% (${shHitCnt}红${shDone.length-shHitCnt}绿)`:`实盘累计胜率 ${allShPct}% (${allShW}/${allSh.length}) · 回测88.7%`}`, "linear-gradient(135deg,#f5f3ff,#ede9fe)", "#7c3aed", "#6d28d9");
 }
 document.getElementById("todayKpis").style.gridTemplateColumns = "repeat(auto-fit, minmax(220px, 1fr))";
@@ -2519,8 +2517,28 @@ return `<button class="pill ${act?'active':''}" ${st} onclick="setRoundLg('${l}'
 }
 window.setTodayDay = d => { curDay = d; curLg = "ALL"; initTodayPills(); renderTodayKpis(); renderFixtures(); };
 window.setRoundLg = l => { curLg = l; initTodayPills(); renderFixtures(); };
+function isLowWrTag(half, code, liveMap) {
+if (!code) return false;
+if (half === "HT" && /(?:^|🆕)(?:P5|P6|N4|N5|N6)(?:\b|[^0-9])/.test(code)) return true;
+if (half === "SH" && /(?:^|🆕)(?:M5|SH6)(?:\b|[^0-9])/.test(code)) return true;
+const mp = liveMap || _getLiveTagWinMap(half);
+const st = mp[code];
+return !!(st && st.n > 0 && (100 * st.w / st.n) < 80);
+}
+function isLowWrMatch(m, half = "ALL") {
+if (!m?.ev) return false;
+if (half === "HT" || half === "ALL") {
+const mpH = _getLiveTagWinMap("HT");
+if ((m.ev.htBreak?.codes || []).some(c => isLowWrTag("HT", c, mpH))) return true;
+}
+if (half === "SH" || half === "ALL") {
+const mpS = _getLiveTagWinMap("SH");
+if ((m.ev.shBreak?.codes || []).some(c => isLowWrTag("SH", c, mpS))) return true;
+}
+return false;
+}
 function getMatchHalfWinRate(m, halfHint = "") {
-const h = halfHint || (curTier === "HTBRK" ? "HT" : (curTier === "SHBRK" ? "SH" : ""));
+const h = halfHint || ((curTier === "HTBRK" || curTier === "HT_FOCUS") ? "HT" : (curTier === "SHBRK" ? "SH" : ""));
 if (h === "HT") return m.ev?.htBreak?.prob ?? 0;
 if (h === "SH") return m.ev?.shBreak?.prob ?? 0;
 return Math.max(m.ev?.htBreak?.prob ?? 0, m.ev?.shBreak?.prob ?? 0);
@@ -2550,15 +2568,19 @@ const tagHtml = tagArr.length
 ? `<div style="display:flex;flex-direction:column;gap:5px;margin-top:2px;">` + tagArr.map((t, idx) => {
 const rkCol = idx === 0 ? "#c81e32" : (idx <= 2 ? accent : "var(--muted)");
 const barW = Math.max(8, Math.min(100, Math.round(t.pct)));
-return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:9px;background:#fff;border:1px solid ${bd};">
-<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1;">
+const isLow = isLowWrTag(half, t.code, tagMap);
+const isSel = curVerTagFilter && curVerTagFilter.mode === "TAG" && curVerTagFilter.half === half && curVerTagFilter.code === t.code;
+const safeCode = t.code.replace(/\\/g, "\\\\").replace(/'/g, "\\'");
+return `<div onclick="setVerTagFilter('${half}','${safeCode}')" style="cursor:pointer;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:9px;background:${isSel?'#ffe4e6':(isLow?'#fff5f5':'#fff')};border:${isSel?'2px solid #e11d48':(isLow?'1.5px solid #fda4af':'1px solid '+bd)};transition:.15s;" title="点击单独筛选该标签的全部历史比赛">
+<div style="display:flex;align-items:center;gap:6px;min-width:0;flex:1;">
 <span class="num" style="font-size:11px;font-weight:900;color:${rkCol};width:22px;flex-shrink:0;">#${idx+1}</span>
-<span style="font-size:12px;font-weight:700;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${t.code}">${isHt?'⚡':'🚀'}${t.code}</span>
+<span style="font-size:12px;font-weight:700;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${isHt?'⚡':'🚀'}${t.code}</span>
+${isLow ? `<span style="font-size:9.5px;padding:1px 5px;border-radius:999px;background:#ffe4e6;color:#be123c;font-weight:800;flex-shrink:0;">&lt;80%</span>` : ""}
 </div>
 <div class="num" style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
-<div style="width:52px;height:6px;background:${pillBg};border-radius:999px;overflow:hidden;"><div style="height:100%;width:${barW}%;background:${accent};border-radius:999px;"></div></div>
+<div style="width:48px;height:6px;background:${pillBg};border-radius:999px;overflow:hidden;"><div style="height:100%;width:${barW}%;background:${isLow?'#e11d48':accent};border-radius:999px;"></div></div>
 <span style="font-size:11.5px;color:var(--muted);">${t.w}红${t.n-t.w}绿</span>
-<span style="font-size:12.5px;font-weight:900;color:${t.pct>=80?'#e11d48':accent};min-width:44px;text-align:right;">${t.pct.toFixed(1)}%</span>
+<span style="font-size:12.5px;font-weight:900;color:${isLow?'#059669':(t.pct>=80?'#e11d48':accent)};min-width:44px;text-align:right;">${t.pct.toFixed(1)}%</span>
 </div>
 </div>`;
 }).join("") + `</div>`
@@ -2642,6 +2664,7 @@ if (curTier === "REC80" && x.ev.tier !== "REC80") return false;
 if (curTier === "LIVE_MOVE" && !getMarketMoveAlerts(x).some(a => a.isDrop)) return false;
 if (curTier === "REC70" && x.ev.tier !== "REC70") return false;
 if (curTier === "HTBRK" && !x.ev.htBreak?.isHtBreak) return false;
+if (curTier === "HT_FOCUS" && !isLowWrMatch(x, "ALL")) return false;
 if (curTier === "SHBRK" && !x.ev.shBreak?.isShBreak) return false;
 if (curTier === "KING_TEAM" && !(window.TEAM_LADDER_KINGS?.[x.lg + "|" + x.homeCn] || window.TEAM_LADDER_KINGS?.[x.lg + "|" + x.awayCn])) return false;
 if (curTier === "KING_CONFIRMED" && !getKingConfirmInfo(x).isConfirmed) return false;
@@ -2657,6 +2680,8 @@ if (curTier === "HTBRK") {
 const hDone = list.filter(x => x.done && x.htBreakHit != null), hHit = hDone.filter(x => x.htBreakHit).length;
 const hStat = hDone.length ? `本栏完赛 ${hHit}红 ${hDone.length-hHit}绿 · 胜率 ${(100*hHit/hDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
 secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#c2410c;"><span>⚡ 上半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${hStat}</span></div>`;
+} else if (curTier === "HT_FOCUS") {
+secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff1f2,#ffe4e6);border:1.5px solid #f43f5e;color:#be123c;"><span>⚠️ 胜率&lt;80%标签单独提取（上 P6/P5/N4/N5/N6 · 下 M5/SH6 及实时&lt;80% · 共 ${list.length} 场）</span><span class="num" style="font-size:13px;">历史全部明细请切至「📊 历史验证」一键查看</span></div>`;
 } else if (curTier === "SHBRK") {
 const sDone = list.filter(x => x.done && x.shHit != null), sHit = sDone.filter(x => x.shHit).length;
 const sStat = sDone.length ? `本栏完赛 ${sHit}红 ${sDone.length-sHit}绿 · 胜率 ${(100*sHit/sDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
@@ -4442,10 +4467,51 @@ return `<div onclick="setVerDate('${dt}')" style="display:flex;justify-content:s
 </div>`;
 }).join("");
 }
+let curVerTagFilter = null; // null | { mode: "TAG", half, code } | { mode: "LOW80", half }
+window.setVerTagFilter = (half, code) => {
+if (curVerTagFilter && curVerTagFilter.mode === "TAG" && curVerTagFilter.half === half && curVerTagFilter.code === code) {
+curVerTagFilter = null;
+} else {
+curVerTagFilter = { mode: "TAG", half, code };
+curVerEngine = half;
+}
+renderDec05Recap();
+renderVerAttribution();
+renderVerifyTable();
+};
+window.setVerLow80 = (half) => {
+if (curVerTagFilter && curVerTagFilter.mode === "LOW80" && curVerTagFilter.half === half) {
+curVerTagFilter = null;
+} else {
+curVerTagFilter = { mode: "LOW80", half };
+curVerEngine = half;
+}
+renderDec05Recap();
+renderVerAttribution();
+renderVerifyTable();
+};
+window.clearVerTagFilter = () => {
+curVerTagFilter = null;
+renderVerAttribution();
+renderVerifyTable();
+};
 function renderVerAttribution() {
 const el = document.getElementById("verAttrPanel");
 if (!el) return;
-el.innerHTML = `<div class="dual-rec-grid" style="margin-bottom:0;align-items:start;">${renderHalfCumWinBoard("HT")}${renderHalfCumWinBoard("SH")}</div>`;
+const actHtLow = curVerTagFilter?.mode === "LOW80" && curVerTagFilter.half === "HT";
+const actShLow = curVerTagFilter?.mode === "LOW80" && curVerTagFilter.half === "SH";
+const htLowCnt = (typeof VERIFY_HT_ROWS !== "undefined" ? VERIFY_HT_ROWS : []).filter(x => isLowWrMatch(x, "HT")).length;
+const shLowCnt = (typeof VERIFY_SH_ROWS !== "undefined" ? VERIFY_SH_ROWS : []).filter(x => isLowWrMatch(x, "SH")).length;
+el.innerHTML = `
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
+<span style="font-size:12px;color:var(--muted);font-weight:700;">💡 点击下方任意标签行可单独筛选该标签全部比赛，或一键提取低于 80% 胜率标签：</span>
+<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
+<button class="pill num" onclick="setVerLow80('HT')" style="font-size:11.5px;padding:4px 11px;font-weight:800;${actHtLow?'background:#e11d48;color:#fff;border-color:#e11d48;':'background:#fff1f2;color:#be123c;border-color:#fda4af;'}">⚠️ 上半场&lt;80%标签（P6/P5/N4/N5/N6 · ${htLowCnt}场）</button>
+<button class="pill num" onclick="setVerLow80('SH')" style="font-size:11.5px;padding:4px 11px;font-weight:800;${actShLow?'background:#7c3aed;color:#fff;border-color:#7c3aed;':'background:#f5f3ff;color:#6d28d9;border-color:#c4b5fd;'}">⚠️ 下半场&lt;80%标签（M5/SH6等 · ${shLowCnt}场）</button>
+${curVerTagFilter ? `<button class="pill" onclick="clearVerTagFilter()" style="font-size:11.5px;padding:4px 10px;font-weight:700;">✕ 清除标签筛选</button>` : ""}
+</div>
+</div>
+<div class="dual-rec-grid" style="margin-bottom:0;align-items:start;">${renderHalfCumWinBoard("HT")}${renderHalfCumWinBoard("SH")}</div>`;
 }
 function refreshVerifyAll() {
 rebuildVerifyRows();
@@ -4462,6 +4528,7 @@ refreshVerifyAll();
 }
 window.setVerEngine = eng => {
 curVerEngine = eng;
+if (curVerTagFilter && curVerTagFilter.half !== eng) curVerTagFilter = null;
 if (eng === "WAIT") curVerOutcome = "ALL";
 renderDec05Recap();
 renderVerAttribution();
@@ -4511,6 +4578,16 @@ basePool = basePool.filter(x => x.ev.tier === subTier);
 if (curVerDate !== "ALL") {
 basePool = basePool.filter(x => (x.bjDate || x.date) === curVerDate);
 }
+if (curVerTagFilter && curVerTagFilter.half === curVerEngine) {
+if (curVerTagFilter.mode === "TAG") {
+basePool = basePool.filter(x => {
+const codes = curVerEngine === "HT" ? (x.ev?.htBreak?.codes || []) : (x.ev?.shBreak?.codes || []);
+return codes.includes(curVerTagFilter.code);
+});
+} else if (curVerTagFilter.mode === "LOW80") {
+basePool = basePool.filter(x => isLowWrMatch(x, curVerEngine));
+}
+}
 const ocWinCnt = basePool.filter(x => getVerRowOutcome(x, curVerEngine) === "WIN").length;
 const ocLoseCnt = basePool.filter(x => getVerRowOutcome(x, curVerEngine) === "LOSE").length;
 const ocPushCnt = basePool.filter(x => getVerRowOutcome(x, curVerEngine) === "PUSH").length;
@@ -4530,41 +4607,6 @@ return `<button class="pill num" onclick="setVerOutcome('${o.id}')" style="font-
 }).join("");
 }
 const engNameMap = { OV: "全场大球", HT: "上半场进球", SH: "下半场进球", WAIT: "已锁待赛" };
-const lgTitleEl = document.getElementById("verLgBoardTitle");
-if (lgTitleEl) lgTitleEl.textContent = `🏆 联赛红黑榜（${engNameMap[curVerEngine]}${curVerDate!=='ALL'?' · '+curVerDate:''}）`;
-const lgResetBtn = document.getElementById("verLgResetBtn");
-if (lgResetBtn) lgResetBtn.style.display = lf === "ALL" ? "none" : "inline-block";
-const lgStats = APP_DATA.lgOrder.map(lg => {
-const sub = basePool.filter(x => x.lg === lg);
-if (!sub.length) return null;
-if (curVerEngine === "WAIT") return { lg, n: sub.length, w: sub.length, l: 0, rate: 100, wait: true };
-const w = sub.filter(x => getVerRowOutcome(x, curVerEngine) === "WIN").length;
-const l = sub.filter(x => getVerRowOutcome(x, curVerEngine) === "LOSE").length;
-const eff = w + l;
-const rate = eff ? (100 * w / eff) : 0;
-return { lg, n: sub.length, w, l, rate, wait: false };
-}).filter(Boolean).sort((a, b) => (b.rate - a.rate) || (b.n - a.n));
-const lgSumEl = document.getElementById("verLgSummary");
-if (lgStats.length) {
-lgSumEl.innerHTML = lgStats.map(s => {
-const active = lf === s.lg;
-if (s.wait) {
-return `<button onclick="pickVerLg('${s.lg}')" class="pill num" style="font-size:11.5px;padding:4px 10px;${active?'background:var(--accent);color:#fff;border-color:var(--accent);':'background:var(--surface);color:var(--fg);'}"><b>${s.lg}</b> 已锁 ${s.n}场</button>`;
-}
-const rateCol = s.rate >= 70 ? "#e11d48" : (s.rate < 50 ? "#059669" : "var(--accent)");
-const bgStyle = active ? "background:#e11d48;color:#fff;border-color:#e11d48;" : (s.rate < 50 ? "background:#ecfdf5;border-color:#a7f3d0;color:var(--fg);" : "background:var(--surface);color:var(--fg);");
-return `<button onclick="pickVerLg('${s.lg}')" class="pill num" style="font-size:11.5px;padding:4px 10px;${bgStyle}">
-<b>${s.lg}</b> ${s.w}红${s.l}绿 (<b style="color:${active?'#fff':rateCol}">${s.rate.toFixed(0)}%</b>)
-</button>`;
-}).join("");
-} else {
-const refLgs = APP_DATA.lgOrder.slice(0, 12).map(l => {
-const bm = APP_DATA.bench[l] || { ov25: 54.0, mWin: 52.0 };
-const act = lf === l;
-return `<button onclick="pickVerLg('${l}')" class="pill num" style="font-size:11.5px;padding:4px 10px;${act?'background:#e11d48;color:#fff;border-color:#e11d48;':'background:var(--surface);color:var(--fg);'}"><span style="display:inline-block;width:7px;height:7px;border-radius:50%;background:${act?'#fff':getLgColor(l).fg};margin-right:5px;vertical-align:middle;"></span><b>${l}</b> 大${bm.ov25}% · 盘${bm.mWin}%</button>`;
-}).join("");
-lgSumEl.innerHTML = `<div style="width:100%;font-size:11.5px;color:var(--muted);margin-bottom:4px;">当前引擎暂无已完赛场次，以下为各联赛历史大球基准（点击可筛选）：</div>${refLgs}`;
-}
 let arr = basePool.filter(x => lf === "ALL" || x.lg === lf);
 if (curVerEngine !== "WAIT" && curVerOutcome !== "ALL") {
 arr = arr.filter(x => getVerRowOutcome(x, curVerEngine) === curVerOutcome);
