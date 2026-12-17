@@ -2642,11 +2642,11 @@ let secBanner = "";
 if (curTier === "HTBRK") {
 const hDone = list.filter(x => x.done && x.htBreakHit != null), hHit = hDone.filter(x => x.htBreakHit).length;
 const hStat = hDone.length ? `本栏完赛 ${hHit}红 ${hDone.length-hHit}绿 · 胜率 ${(100*hHit/hDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
-secBanner = renderHalfCumWinBoard("HT") + `<div class="sec-divider" style="background:linear-gradient(90deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#c2410c;"><span>⚡ 上半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${hStat}</span></div>`;
+secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#c2410c;"><span>⚡ 上半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${hStat}</span></div>`;
 } else if (curTier === "SHBRK") {
 const sDone = list.filter(x => x.done && x.shHit != null), sHit = sDone.filter(x => x.shHit).length;
 const sStat = sDone.length ? `本栏完赛 ${sHit}红 ${sDone.length-sHit}绿 · 胜率 ${(100*sHit/sDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
-secBanner = renderHalfCumWinBoard("SH") + `<div class="sec-divider" style="background:linear-gradient(90deg,#f5f3ff,#ede9fe);border:1.5px solid #8b5cf6;color:#6d28d9;"><span>🚀 下半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${sStat}</span></div>`;
+secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#f5f3ff,#ede9fe);border:1.5px solid #8b5cf6;color:#6d28d9;"><span>🚀 下半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${sStat}</span></div>`;
 }
 el.innerHTML = list.length ? (secBanner + list.map(x => matchCardHtml(x, cardMode)).join("")) : (secBanner + `<div class="empty-tip">当前筛选下暂无场次，可切换另一版面或选择「显示全部比赛」。</div>`);
 }
@@ -4431,70 +4431,7 @@ return `<div onclick="setVerDate('${dt}')" style="display:flex;justify-content:s
 function renderVerAttribution() {
 const el = document.getElementById("verAttrPanel");
 if (!el) return;
-if (curVerEngine === "WAIT") {
-el.innerHTML = `<div style="font-size:12.5px;color:var(--muted);">⏳ 当前处于<b>已锁待赛防漏池</b>视图，完赛后将自动归入上方红绿单并生成标签组合归因统计。</div>`;
-return;
-}
-const rows = getVerEngineRows(curVerEngine);
-if (!rows.length) {
-el.innerHTML = "";
-return;
-}
-const buckets = new Map();
-const addBucket = (key, hit) => {
-if (!buckets.has(key)) buckets.set(key, { key, n: 0, w: 0 });
-const b = buckets.get(key);
-b.n += 1;
-if (hit) b.w += 1;
-};
-rows.forEach(x => {
-const oc = getVerRowOutcome(x, curVerEngine);
-if (oc === "PUSH") return;
-const hit = oc === "WIN";
-if (curVerEngine === "HT") {
-const codes = (x.ev.htBreak?.codes || []).length ? x.ev.htBreak.codes : ["通用半场模板"];
-codes.forEach(c => addBucket(`⚡ ${c}`, hit));
-if (codes.length >= 2) addBucket("⚡ 多标签共振(≥2项)", hit);
-} else if (curVerEngine === "SH") {
-const codes = (x.ev.shBreak?.codes || []).length ? x.ev.shBreak.codes : ["通用下半场模板"];
-codes.forEach(c => addBucket(`🚀 ${c}`, hit));
-if (codes.length >= 2) addBucket("🚀 多标签共振(≥2项)", hit);
-} else {
-addBucket(x.ev.tier === "REC80" ? "🔥 80分+ 核心强推" : "🎯 76–79分 优质精选", hit);
-(x.ev.reasons || []).filter(r => r.pts >= 6).slice(0, 2).forEach(r => {
-const clean = r.text.replace(/[（(].*?[）)]/g, "").slice(0, 14);
-addBucket(`因子: ${clean}`, hit);
-});
-}
-});
-const list = [...buckets.values()].filter(b => b.n >= 2).sort((a, b) => (b.w / b.n) - (a.w / a.n) || (b.n - a.n));
-if (!list.length) {
-el.innerHTML = "";
-return;
-}
-const best = list[0];
-const worst = list[list.length - 1];
-el.innerHTML = `
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:8px;">
-<div>
-<span style="font-weight:800;font-size:14.5px;color:#881324;">🔬 实盘信号因子归因看板（样本 ≥2 场）</span>
-<span style="font-size:11.5px;color:var(--muted);margin-left:8px;">最高胜率：<b>${best.key}</b> (${(100*best.w/best.n).toFixed(0)}%) · 需警惕：<b>${worst.key}</b> (${(100*worst.w/worst.n).toFixed(0)}%)</span>
-</div>
-</div>
-<div style="display:flex;flex-wrap:wrap;gap:7px;">
-${list.slice(0, 10).map(b => {
-const pct = Math.round(100 * b.w / b.n);
-const isHot = pct >= 75;
-const isCold = pct < 55;
-const st = isHot
-? "background:#ffe4e6;border:1px solid #f48c99;color:#9f1224;"
-: (isCold ? "background:#eef9f4;border:1px solid #86efac;color:#065f46;" : "background:#fdf4f3;border:1px solid var(--border);color:var(--fg);");
-return `<span class="num" style="font-size:11.5px;padding:4px 10px;border-radius:10px;font-weight:700;${st}">
-${b.key} · <b>${b.w}红${b.n-b.w}绿</b> (${pct}%)
-</span>`;
-}).join("")}
-</div>
-`;
+el.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;">${renderHalfCumWinBoard("HT")}${renderHalfCumWinBoard("SH")}</div>`;
 }
 function refreshVerifyAll() {
 rebuildVerifyRows();
