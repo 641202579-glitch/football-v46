@@ -1182,14 +1182,31 @@ const ftLine3Y = (_b3ou && _b3ou[1] != null) ? Number(_b3ou[1]) : ((_dkou && _dk
 const minEu3Y = (euHVal > 1 && euAVal > 1) ? Math.min(euHVal, euAVal) : null;
 const htRule1_3Y = !htTrap && HIGH_OV_LG_3Y.has(m.lg) && minEu3Y != null && minEu3Y < 1.40 && ftLine3Y != null && ftLine3Y >= 2.75;
 const htRule2_3Y = !htTrap && HIGH_OV_LG_3Y.has(m.lg) && ftLine3Y != null && ftLine3Y >= 3.0;
-const htKing3Y = !htTrap && (pHT == null || pHT >= 0.75) && ((m.hTag && m.hTag.includes("⚡主场半场王")) || (m.aTag && m.aTag.includes("⚡客场半场王")));
-const htPassed = (pHT != null && pHT >= 0.80) || htRule1_3Y || htRule2_3Y || htKing3Y;
+const hHtKing3Y = !!(m.hTag && m.hTag.includes("⚡主场半场王"));
+const aHtKing3Y = !!(m.aTag && m.aTag.includes("⚡客场半场王"));
+const htKing3Y = !htTrap && (pHT == null || pHT >= 0.75) && (hHtKing3Y || aHtKing3Y);
+const n1_3Y = !htTrap && hHtKing3Y && aHtKing3Y;
+const n2_3Y = !htTrap && (hHtKing3Y || aHtKing3Y) && ftLine3Y != null && ftLine3Y >= 3.0;
+const n3_3Y = !htTrap && !n2_3Y && (hHtKing3Y || aHtKing3Y) && ftLine3Y != null && ftLine3Y >= 2.75;
+const n4_3Y = !htTrap && hIsStar && aIsStar;
+const n5_3Y = !htTrap && !n4_3Y && (hIsStar || aIsStar) && ftLine3Y != null && ftLine3Y >= 3.0;
+const n6_3Y = !htTrap && HIGH_OV_LG_3Y.has(m.lg) && minEu3Y != null && minEu3Y < 1.30 && ftLine3Y != null && ftLine3Y >= 3.0;
+const newModelPassed = n1_3Y || n2_3Y || n3_3Y || n4_3Y || n5_3Y || n6_3Y;
+const oldHtPassed = (pHT != null && pHT >= 0.80) || htRule1_3Y || htRule2_3Y || htKing3Y;
+const htPassed = oldHtPassed || newModelPassed;
 const shMin = (new Set(["捷甲","波兰超","克亚甲","巴西甲"]).has(m.lg)) ? 0.91 : (m.lg === "俄超" ? 0.88 : 0.85);
 const shPassed = (pSH != null && pSH >= shMin);
 const bothProbPass = htPassed && shPassed;
 const htHits = [];
 const htCodes = [];
+const newModelCodes = [];
 if (htPassed) {
+if (n1_3Y) { htHits.push("🆕N1双半场王共振(3年158场·94.3%)"); htCodes.push("🆕N1双半场王共振(94.3%)"); newModelCodes.push("🆕N1双半场王共振(94.3%)"); }
+if (n2_3Y) { htHits.push("🆕N2半场王+深盘3.0(3年1369场·91.3%)"); htCodes.push("🆕N2半场王+3.0(91.3%)"); newModelCodes.push("🆕N2半场王+3.0(91.3%)"); }
+if (n3_3Y) { htHits.push("🆕N3半场王+深盘2.75(3年1791场·90.3%)"); htCodes.push("🆕N3半场王+2.75(90.3%)"); newModelCodes.push("🆕N3半场王+2.75(90.3%)"); }
+if (n4_3Y) { htHits.push("🆕N4双⭐硬大球对碰(3年325场·85.8%)"); htCodes.push("🆕N4双⭐对碰(85.8%)"); newModelCodes.push("🆕N4双⭐对碰(85.8%)"); }
+if (n5_3Y) { htHits.push("🆕N5单⭐硬大球+深盘3.0(3年2170场·85.2%)"); htCodes.push("🆕N5单⭐+3.0(85.2%)"); newModelCodes.push("🆕N5单⭐+3.0(85.2%)"); }
+if (n6_3Y) { htHits.push("🆕N6高产超强弱<1.30(3年582场·85.1%)"); htCodes.push("🆕N6超强弱<1.30(85.1%)"); newModelCodes.push("🆕N6超强弱<1.30(85.1%)"); }
 if (pHT != null && pHT >= 0.80) { htHits.push(`P1双半场概率模型(预测${pHTPct}%)`); htCodes.push("P1 双半场概率模型"); }
 if (htRule1_3Y) { htHits.push(`P6高产强弱破蛋(3年1054场·83.3%)`); htCodes.push("P6 高产强弱破蛋(83.3%)"); }
 if (htRule2_3Y) { htHits.push(`P7高产深盘破蛋(3年4349场·81.6%)`); htCodes.push("P7 高产深盘破蛋(81.6%)"); }
@@ -1199,19 +1216,24 @@ if (pOv25 != null && pOv25 >= 0.65) { htHits.push(`P3深盘大球共识(大2.5�
 if (htPctEst != null && htPctEst >= lgHtBase + 4) { htHits.push(`P4主客快热基因(上${htPctEst.toFixed(0)}%)`); htCodes.push("P4 主客快热基因"); }
 if (liveDropBoost > 0) { htHits.push(`P5临场砸盘降水(+1.2%)`); htCodes.push("P5 临场砸盘降水"); }
 }
-const htEffProbPct = pHTPct != null ? Math.max(pHTPct, htRule1_3Y ? 83.3 : (htRule2_3Y ? 81.6 : pHTPct)) : (htRule1_3Y ? 83.3 : (htRule2_3Y ? 81.6 : null));
+const newBestProb = n1_3Y ? 94.3 : (n2_3Y ? 91.3 : (n3_3Y ? 90.3 : (n4_3Y ? 85.8 : (n5_3Y ? 85.2 : (n6_3Y ? 85.1 : null)))));
+const htEffProbPct = [pHTPct, htRule1_3Y ? 83.3 : null, htRule2_3Y ? 81.6 : null, newBestProb].filter(x => x != null).reduce((a, b) => Math.max(a, b), 0) || null;
 const htIsResonance = htPassed && (bothProbPass || (htEffProbPct != null && htEffProbPct >= 83.3) || htHits.length >= 3);
 const htGrade = htIsResonance ? "S" : (htPassed ? "A" : null);
+const isPureNewModel = newModelPassed && !oldHtPassed;
 const htBreak = {
 isHtBreak: htPassed,
 isResonance: htIsResonance,
+isNewModel: newModelPassed,
+isPureNewModel,
+newModelCodes,
 grade: htGrade,
 tier: htPassed ? "HOT" : null,
 prob: htEffProbPct,
 hits: htHits,
 codes: htCodes,
-label: htIsResonance ? "💎S级共振·上半场高概率" : (htPassed ? "⚡A级精选·上半场进球" : ""),
-shortLabel: htIsResonance ? "💎S级·上半场" : (htPassed ? "⚡A级·上半场" : ""),
+label: isPureNewModel ? "🆕新模型·上半场高概率" : (htIsResonance ? "💎S级共振·上半场高概率" : (htPassed ? "⚡A级精选·上半场进球" : "")),
+shortLabel: isPureNewModel ? "🆕新模型·上半场" : (htIsResonance ? "💎S级·上半场" : (htPassed ? "⚡A级·上半场" : "")),
 tip: htHits.join(" + ")
 };
 const shHits = [];
@@ -2167,6 +2189,7 @@ return `
 <span class="lg-badge" style="${lgBadgeStyle(m.lg)}">${m.lg}</span>
 <span class="num">京 ${m.bjTime}</span>
 ${ev.htBreak?.isHtBreak ? `<span class="${ev.htBreak.tier==='HOT'?'ht-brk-hot':'ht-brk-warm'}" title="上半场概率模型依据：${ev.htBreak.tip}">${ev.htBreak.label}${ev.htBreak.prob!=null?` ${ev.htBreak.prob}%`:""}</span>` : ""}
+${ev.htBreak?.isNewModel ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;white-space:nowrap;" title="新模型命中（便于复盘区分）：${ev.htBreak.newModelCodes.join(' + ')}">${ev.htBreak.isPureNewModel ? '🆕纯新模型' : '🆕新模型'}·${ev.htBreak.newModelCodes[0].replace('🆕','')}</span>` : ""}
 ${ev.shBreak?.isShBreak ? `<span class="sh-brk-hot" title="下半场概率模型依据：${ev.shBreak.tip}">${ev.shBreak.label}${ev.shBreak.prob!=null?` ${ev.shBreak.prob}%`:""}</span>` : ""}
 ${(() => { const kc = getKingConfirmInfo(m); return kc.isConfirmed ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1px solid #34d399;white-space:nowrap;" title="王牌初筛+临场双重确认：${kc.reasons.join(' + ')}">✅ 王牌双重确认</span>` : ""; })()}
 ${m.ref ? `<span>👨‍⚖️ ${m.ref}</span>` : ""}
