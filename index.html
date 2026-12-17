@@ -2547,18 +2547,32 @@ const bg = isHt ? "#fffaf5" : "#faf5ff";
 const bd = isHt ? "#fdba74" : "#c4b5fd";
 const pillBg = isHt ? "#fff7ed" : "#f5f3ff";
 const tagHtml = tagArr.length
-? tagArr.map(t => `<span class="num" style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:800;background:${pillBg};color:${accent};border:1px solid ${bd};white-space:nowrap;">${isHt?'⚡':'🚀'}${t.code} · <b>${t.pct.toFixed(1)}%</b> (${t.w}红${t.n-t.w}绿)</span>`).join("")
-: `<span style="font-size:11.5px;color:var(--muted);">暂无已完赛标签样本，开赛完场后自动累计统计</span>`;
-return `<div style="grid-column:1 / -1;background:${bg};border:1.5px solid ${bd};border-radius:14px;padding:11px 15px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);">
-<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;">
-<span style="font-weight:900;font-size:13.5px;color:${accent};">📊 ${isHt?'上半场':'下半场'}累计推送实盘胜率（含原推荐逻辑 + 新增推荐逻辑 · 按胜率从高到低）</span>
-<div class="num" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11.5px;font-weight:800;">
-<span style="padding:2px 9px;border-radius:999px;background:${accent};color:#fff;">全部累计：${totW}红${totN-totW}绿 · ${totPct}%</span>
-<span style="padding:2px 9px;border-radius:999px;background:#fff;color:${accent};border:1px solid ${bd};">原逻辑：${oldN?`${oldW}红${oldN-oldW}绿 (${oldPct}%)`:'暂无'}</span>
-<span style="padding:2px 9px;border-radius:999px;background:#fff;color:#0284c7;border:1px solid #93c5fd;">新增逻辑：${newN?`${newW}红${newN-newW}绿 (${newPct}%)`:'暂无'}</span>
+? `<div style="display:flex;flex-direction:column;gap:5px;margin-top:2px;">` + tagArr.map((t, idx) => {
+const rkCol = idx === 0 ? "#c81e32" : (idx <= 2 ? accent : "var(--muted)");
+const barW = Math.max(8, Math.min(100, Math.round(t.pct)));
+return `<div style="display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 10px;border-radius:9px;background:#fff;border:1px solid ${bd};">
+<div style="display:flex;align-items:center;gap:7px;min-width:0;flex:1;">
+<span class="num" style="font-size:11px;font-weight:900;color:${rkCol};width:22px;flex-shrink:0;">#${idx+1}</span>
+<span style="font-size:12px;font-weight:700;color:var(--fg);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;" title="${t.code}">${isHt?'⚡':'🚀'}${t.code}</span>
 </div>
+<div class="num" style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
+<div style="width:52px;height:6px;background:${pillBg};border-radius:999px;overflow:hidden;"><div style="height:100%;width:${barW}%;background:${accent};border-radius:999px;"></div></div>
+<span style="font-size:11.5px;color:var(--muted);">${t.w}红${t.n-t.w}绿</span>
+<span style="font-size:12.5px;font-weight:900;color:${t.pct>=80?'#e11d48':accent};min-width:44px;text-align:right;">${t.pct.toFixed(1)}%</span>
 </div>
-<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">${tagHtml}</div>
+</div>`;
+}).join("") + `</div>`
+: `<div style="font-size:11.5px;color:var(--muted);padding:8px 0;">暂无已完赛标签样本，开赛完场后自动累计统计</div>`;
+return `<div style="background:${bg};border:1.5px solid ${bd};border-radius:14px;padding:12px 14px;display:flex;flex-direction:column;gap:8px;box-shadow:var(--shadow);">
+<div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:6px;">
+<span style="font-weight:900;font-size:14px;color:${accent};">${isHt?'⚡ 上半场累计推送实盘胜率':'🚀 下半场累计推送实盘胜率'}</span>
+<span class="num" style="padding:2px 9px;border-radius:999px;background:${accent};color:#fff;font-size:11.5px;font-weight:800;">全部累计 ${totW}红${totN-totW}绿 · ${totPct}%</span>
+</div>
+<div class="num" style="display:flex;flex-wrap:wrap;gap:6px;font-size:11px;font-weight:800;">
+<span style="padding:2px 8px;border-radius:999px;background:#fff;color:${accent};border:1px solid ${bd};">原推荐逻辑：${oldN?`${oldW}红${oldN-oldW}绿 (${oldPct}%)`:'暂无'}</span>
+<span style="padding:2px 8px;border-radius:999px;background:#fff;color:#0284c7;border:1px solid #93c5fd;">新增推荐逻辑：${newN?`${newW}红${newN-newW}绿 (${newPct}%)`:'暂无'}</span>
+</div>
+${tagHtml}
 </div>`;
 }
 function sortMatches(arr, halfHint = "") {
@@ -4431,7 +4445,7 @@ return `<div onclick="setVerDate('${dt}')" style="display:flex;justify-content:s
 function renderVerAttribution() {
 const el = document.getElementById("verAttrPanel");
 if (!el) return;
-el.innerHTML = `<div style="display:flex;flex-direction:column;gap:10px;">${renderHalfCumWinBoard("HT")}${renderHalfCumWinBoard("SH")}</div>`;
+el.innerHTML = `<div class="dual-rec-grid" style="margin-bottom:0;align-items:start;">${renderHalfCumWinBoard("HT")}${renderHalfCumWinBoard("SH")}</div>`;
 }
 function refreshVerifyAll() {
 rebuildVerifyRows();
