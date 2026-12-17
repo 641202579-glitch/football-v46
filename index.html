@@ -385,7 +385,7 @@ th{position:sticky;top:0;z-index:2}
 <table>
 <thead>
 <tr>
-<th>日期</th><th>联赛</th><th>对阵</th><th>引擎 / 等级</th><th>命中关键标签</th>
+<th>日期</th><th>联赛</th><th>对阵</th><th>引擎 / 等级</th>
 <th>终盘大2.5 / 主盘</th><th>全场比分</th><th>半场 / 首球</th><th>推荐结果</th>
 </tr>
 </thead>
@@ -4552,7 +4552,6 @@ return `
 <td><span class="lg-badge" style="${lgBadgeStyle(x.lg)}">${x.lg}</span></td>
 <td style="white-space:normal;"><span class="tm-cell">${crestHtml(x.home,"sm")}${cn(x.home)} <span style="color:var(--subtle);font-weight:400">vs</span> ${crestHtml(x.away,"sm")}${cn(x.away)}</span></td>
 <td class="num">${badgeHtml}</td>
-<td style="font-size:11px;white-space:normal;color:var(--muted);max-width:250px;">${reasonsTxt}</td>
 <td class="num">${o25Txt} / ${lineTxt}</td>
 <td class="num" style="font-weight:900;color:${scoreCol}">${ftScore}</td>
 <td class="num" style="font-size:11.5px;color:var(--muted);">${htCell}</td>
