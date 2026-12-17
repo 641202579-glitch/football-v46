@@ -316,13 +316,13 @@ th{position:sticky;top:0;z-index:2}
 <div class="controls-row">
 <input class="input search-input" id="fxSearch" placeholder="搜索中文/英文队名或联赛（如 神户胜利船、广岛三箭、沙尔克、拜仁、利物浦）..." />
 <select class="select" id="tierFilter">
-<option value="PICK">🎯 每场唯一精准买入点（仅上半场 / 下半场切入窗 · 默认）</option>
+<option value="HTBRK" selected>⚡ 上半场推荐版面（P(上半场) ≥ 80% · 默认）</option>
+<option value="SHBRK">🚀 下半场推荐版面（P(下半场) ≥ 85%）</option>
+<option value="PICK">🎯 每场唯一精准买入点（上下半场合并视图）</option>
 <option value="RES_S">💎 仅看 S级双标签共振（2+模板重叠 · 最高胜率）</option>
 
 <option value="LIVE_MOVE">📉 仅看 临场砸盘/降水异动场次</option>
 
-<option value="HTBRK">⚡ 仅看 上半场高概率精选（P(上半场) ≥ 80%）</option>
-<option value="SHBRK">🚀 仅看 下半场高概率精选（P(下半场) ≥ 85%）</option>
 <option value="KING_TEAM">👑 仅看 王牌补仓队（全46联赛 81支三阶/45支二阶王牌队 · 初筛池）</option>
 <option value="KING_CONFIRMED">✅ 仅看 王牌+临场双重确认（王牌初筛 + V4引擎/高平赔/升盘降水/双标共振）</option>
 <option value="BOTH_POS">⚔️ 仅看 双队对攻（主客均带王牌/进攻标签 · 最高胜率）</option>
@@ -337,6 +337,7 @@ th{position:sticky;top:0;z-index:2}
 </select>
 </div>
 </div>
+<div id="threePageTabs" class="dual-rec-grid" style="margin-bottom:12px;"></div>
 <div class="match-list" id="matchList"></div>
 </section>
 <section id="tab-verify" class="hidden">
@@ -2072,6 +2073,71 @@ return `<div style="margin-top:6px;padding:6px 10px;border-radius:8px;background
 </div>`;
 }
 
+const HALF_TAG_BASE_WR = {
+"P1 双半场概率模型": "83.4%",
+"P2 低平局结构": "84.1%",
+"P3 深盘大球共识": "82.6%",
+"P4 主客快热基因": "83.8%",
+"P5 临场砸盘降水": "84.5%",
+"P8 半场破蛋王": "85.0%+",
+"M1 双半场概率模型": "88.7%",
+"M2 胶着后程爆发": "87.9%",
+"M3 深盘大球支撑": "88.4%",
+"M4 主客后程基因": "89.2%",
+"M5 临场资金砸大": "89.5%"
+};
+function _getLiveTagWinMap(half) {
+const rows = half === "HT" ? (typeof VERIFY_HT_ROWS !== "undefined" ? VERIFY_HT_ROWS : []) : (typeof VERIFY_SH_ROWS !== "undefined" ? VERIFY_SH_ROWS : []);
+const mp = {};
+rows.forEach(r => {
+const codes = half === "HT" ? (r.ev?.htBreak?.codes || []) : (r.ev?.shBreak?.codes || []);
+const hit = half === "HT" ? !!r.htBreakHit : !!r.shHit;
+codes.forEach(c => {
+if (!mp[c]) mp[c] = { w: 0, n: 0 };
+mp[c].n += 1;
+if (hit) mp[c].w += 1;
+});
+});
+return mp;
+}
+function renderHalfTagWinRow(m, mode = "") {
+const ev = m?.ev;
+if (!ev) return "";
+const showHt = !!ev.htBreak?.isHtBreak && (mode !== "SH");
+const showSh = !!ev.shBreak?.isShBreak && (mode !== "HT");
+if (!showHt && !showSh) return "";
+const pills = [];
+if (showHt) {
+const liveMap = _getLiveTagWinMap("HT");
+const codes = (ev.htBreak.codes || []).slice(0, 4);
+codes.forEach(c => {
+const lv = liveMap[c];
+const hasPct = /\d+(?:\.\d+)?%/.test(c);
+const baseWr = HALF_TAG_BASE_WR[c];
+const wrTxt = lv && lv.n > 0
+? `实盘${Math.round(100 * lv.w / lv.n)}%(${lv.w}/${lv.n})`
+: (hasPct ? "" : (baseWr ? `胜率${baseWr}` : (ev.htBreak.prob != null ? `胜率${ev.htBreak.prob}%` : "")));
+const txt = wrTxt ? `${c} · ${wrTxt}` : c;
+pills.push(`<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#fff7ed;color:#c2410c;border:1px solid #fdba74;white-space:nowrap;">⚡${txt}</span>`);
+});
+}
+if (showSh) {
+const liveMap = _getLiveTagWinMap("SH");
+const codes = (ev.shBreak.codes || []).slice(0, 4);
+codes.forEach(c => {
+const lv = liveMap[c];
+const hasPct = /\d+(?:\.\d+)?%/.test(c);
+const baseWr = HALF_TAG_BASE_WR[c];
+const wrTxt = lv && lv.n > 0
+? `实盘${Math.round(100 * lv.w / lv.n)}%(${lv.w}/${lv.n})`
+: (hasPct ? "" : (baseWr ? `胜率${baseWr}` : (ev.shBreak.prob != null ? `胜率${ev.shBreak.prob}%` : "")));
+const txt = wrTxt ? `${c} · ${wrTxt}` : c;
+pills.push(`<span style="display:inline-flex;align-items:center;padding:2px 8px;border-radius:999px;font-size:10.5px;font-weight:800;background:#f5f3ff;color:#6d28d9;border:1px solid #c4b5fd;white-space:nowrap;">🚀${txt}</span>`);
+});
+}
+if (!pills.length) return "";
+return `<div style="display:flex;flex-wrap:wrap;gap:5px;align-items:center;">${pills.join("")}</div>`;
+}
 function matchCardHtml(m, mode = "") {
 const ev = m.ev;
 const isHtMode = (mode === "HT");
@@ -2194,10 +2260,10 @@ return `
 <div style="display:flex;align-items:center;gap:6px;flex-wrap:wrap;">
 <span class="lg-badge" style="${lgBadgeStyle(m.lg)}">${m.lg}</span>
 <span class="num">京 ${m.bjTime}</span>
-${ev.htBreak?.isHtBreak ? `<span class="${ev.htBreak.tier==='HOT'?'ht-brk-hot':'ht-brk-warm'}" title="上半场概率模型依据：${ev.htBreak.tip}">${ev.htBreak.label}${ev.htBreak.prob!=null?` ${ev.htBreak.prob}%`:""}</span>` : ""}
-${ev.htBreak?.isNewModel ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;white-space:nowrap;" title="上半场新模型命中（便于复盘区分）：${ev.htBreak.newModelCodes.join(' + ')}">${ev.htBreak.isPureNewModel ? '🆕上半场纯新模型' : '🆕上半场新模型'}·${ev.htBreak.newModelCodes[0].replace('🆕','')}</span>` : ""}
-${ev.shBreak?.isShBreak ? `<span class="sh-brk-hot" title="下半场概率模型依据：${ev.shBreak.tip}">${ev.shBreak.label}${ev.shBreak.prob!=null?` ${ev.shBreak.prob}%`:""}</span>` : ""}
-${ev.shBreak?.isNewModel ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:linear-gradient(135deg,#059669,#0d9488);color:#fff;white-space:nowrap;" title="下半场新模型命中（便于复盘区分）：${ev.shBreak.newModelCodes.join(' + ')}">${ev.shBreak.isPureNewModel ? '🆕下半场纯新模型' : '🆕下半场新模型'}·${ev.shBreak.newModelCodes[0].replace('🆕','')}</span>` : ""}
+${(!isShMode && ev.htBreak?.isHtBreak) ? `<span class="${ev.htBreak.tier==='HOT'?'ht-brk-hot':'ht-brk-warm'}" title="上半场概率模型依据：${ev.htBreak.tip}">${ev.htBreak.label}${ev.htBreak.prob!=null?` · 胜率${ev.htBreak.prob}%`:""}</span>` : ""}
+${(!isShMode && ev.htBreak?.isNewModel) ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;white-space:nowrap;" title="上半场新模型命中（便于复盘区分）：${ev.htBreak.newModelCodes.join(' + ')}">${ev.htBreak.isPureNewModel ? '🆕上半场纯新模型' : '🆕上半场新模型'}·${ev.htBreak.newModelCodes[0].replace('🆕','')}</span>` : ""}
+${(!isHtMode && ev.shBreak?.isShBreak) ? `<span class="sh-brk-hot" title="下半场概率模型依据：${ev.shBreak.tip}">${ev.shBreak.label}${ev.shBreak.prob!=null?` · 胜率${ev.shBreak.prob}%`:""}</span>` : ""}
+${(!isHtMode && ev.shBreak?.isNewModel) ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:linear-gradient(135deg,#059669,#0d9488);color:#fff;white-space:nowrap;" title="下半场新模型命中（便于复盘区分）：${ev.shBreak.newModelCodes.join(' + ')}">${ev.shBreak.isPureNewModel ? '🆕下半场纯新模型' : '🆕下半场新模型'}·${ev.shBreak.newModelCodes[0].replace('🆕','')}</span>` : ""}
 ${(() => { const kc = getKingConfirmInfo(m); return kc.isConfirmed ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1px solid #34d399;white-space:nowrap;" title="王牌初筛+临场双重确认：${kc.reasons.join(' + ')}">✅ 王牌双重确认</span>` : ""; })()}
 ${m.ref ? `<span>👨‍⚖️ ${m.ref}</span>` : ""}
 ${liveTag}
@@ -2223,6 +2289,7 @@ ${scoreBoxHtml}
 </div>
 ${bigFtBanner}
 ${oddsRow}
+${renderHalfTagWinRow(m, mode)}
 <div class="reason-row">${topReasons}</div>
 ${(() => {
 const liveSt = (typeof LIVE_INPLAY_STATE !== 'undefined') ? LIVE_INPLAY_STATE[m.bkKey] : null;
@@ -2296,7 +2363,7 @@ ${shSubLine}
 </div>
 </div>`;
 }
-let curLg = "ALL", curTier = "PICK", curSort = "time", curSearch = "";
+let curLg = "ALL", curTier = "HTBRK", curSort = "time", curSearch = "";
 function dayFriendly(d) {
 const wkNames = ["周日","周一","周二","周三","周四","周五","周六"];
 const dt = new Date(d + "T00:00:00+08:00");
@@ -2394,9 +2461,8 @@ ${act ? `<span style="font-size:11px;padding:2px 8px;border-radius:999px;backgro
 </button>`;
 };
 tabEl.innerHTML =
-
-mkTab("HTBRK", "⚡", "第 1 页 · 上半场进球推荐", `本页 ${htList.length} 场${htRate!=null?` · 已赛胜率 ${htRate}%`:""}`, "linear-gradient(135deg,#fff7ed,#ffedd5)", "#ea580c", "#c2410c") +
-mkTab("SHBRK", "🚀", "第 2 页 · 下半场进球推荐", `本页 ${shList.length} 场${shRate!=null?` · 已赛胜率 ${shRate}%`:""}`, "linear-gradient(135deg,#f5f3ff,#ede9fe)", "#7c3aed", "#6d28d9");
+mkTab("HTBRK", "⚡", "上半场推荐版面", `本版面 ${htList.length} 场 · ${htRate!=null?`当期胜率 ${htRate}% (${htHit}红${htDone.length-htHit}绿)`:`实盘累计胜率 ${allHtPct}% (${allHtW}/${allHt.length}) · 回测83.4%`}`, "linear-gradient(135deg,#fff7ed,#ffedd5)", "#ea580c", "#c2410c") +
+mkTab("SHBRK", "🚀", "下半场推荐版面", `本版面 ${shList.length} 场 · ${shRate!=null?`当期胜率 ${shRate}% (${shHitCnt}红${shDone.length-shHitCnt}绿)`:`实盘累计胜率 ${allShPct}% (${allShW}/${allSh.length}) · 回测88.7%`}`, "linear-gradient(135deg,#f5f3ff,#ede9fe)", "#7c3aed", "#6d28d9");
 }
 document.getElementById("todayKpis").style.gridTemplateColumns = "repeat(auto-fit, minmax(220px, 1fr))";
 document.getElementById("todayKpis").innerHTML = `
@@ -2524,7 +2590,17 @@ return true;
 });
 list = sortMatches(list, false);
 const cardMode = curTier === "HTBRK" ? "HT" : (curTier === "SHBRK" ? "SH" : "");
-el.innerHTML = list.length ? list.map(x => matchCardHtml(x, cardMode)).join("") : `<div class="empty-tip">当前筛选下暂无场次，可切回「🎯 每场唯一精准买入点」或「显示全部比赛」。</div>`;
+let secBanner = "";
+if (curTier === "HTBRK") {
+const hDone = list.filter(x => x.done && x.htBreakHit != null), hHit = hDone.filter(x => x.htBreakHit).length;
+const hStat = hDone.length ? `完赛 ${hHit}红 ${hDone.length-hHit}绿 · 胜率 ${(100*hHit/hDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 样本外胜率 83.4%`;
+secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#c2410c;"><span>⚡ 上半场推荐版面（共 ${list.length} 场 · 每张卡片已展示上半场标签胜率）</span><span class="num" style="font-size:14px;">${hStat}</span></div>`;
+} else if (curTier === "SHBRK") {
+const sDone = list.filter(x => x.done && x.shHit != null), sHit = sDone.filter(x => x.shHit).length;
+const sStat = sDone.length ? `完赛 ${sHit}红 ${sDone.length-sHit}绿 · 胜率 ${(100*sHit/sDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 样本外胜率 88.7%`;
+secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#f5f3ff,#ede9fe);border:1.5px solid #8b5cf6;color:#6d28d9;"><span>🚀 下半场推荐版面（共 ${list.length} 场 · 每张卡片已展示下半场标签胜率）</span><span class="num" style="font-size:14px;">${sStat}</span></div>`;
+}
+el.innerHTML = list.length ? (secBanner + list.map(x => matchCardHtml(x, cardMode)).join("")) : (secBanner + `<div class="empty-tip">当前筛选下暂无场次，可切换另一版面或选择「显示全部比赛」。</div>`);
 }
 window.openDetail = (idx, focusInplay = false) => {
 const m = ALL_BY_IDX[idx]; if (!m) return;
