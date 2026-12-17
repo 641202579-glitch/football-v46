@@ -1,0 +1,36 @@
+name: 自动更新完赛赛果
+
+on:
+  schedule:
+    - cron: '0 */2 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-results:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Fetch finished FT & HT scores
+        run: python scripts/auto_update_results.py
+
+      - name: Commit and push if updated
+        run: |
+          if [ -n "$(git status --porcelain index.html)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add index.html
+            git commit -m "chore(auto): 自动更新已完赛全场与半场赛果"
+            git push
+          else
+            echo "No new results to commit."
+          fi

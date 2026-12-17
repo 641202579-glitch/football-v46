@@ -547,7 +547,11 @@ const FT_LOCAL_CACHE = (() => {
 try { return JSON.parse(localStorage.getItem(FT_CACHE_KEY) || "{}") || {}; } catch (e) { return {}; }
 })();
 const FT_RESULTS = { ...(APP_DATA.ftResults || {}), ...FT_LOCAL_CACHE };
-const HT_RESULTS = APP_DATA.htResults || {};
+const HT_CACHE_KEY = "fb_live_ht_v3";
+const HT_LOCAL_CACHE = (() => {
+try { return JSON.parse(localStorage.getItem(HT_CACHE_KEY) || "{}") || {}; } catch (e) { return {}; }
+})();
+const HT_RESULTS = { ...(APP_DATA.htResults || {}), ...HT_LOCAL_CACHE };
 const HT_FIRST_MIN = APP_DATA.htFirstMin || {};
 const HA_FORM_CN = {}, V3_FEAT_CN = {};
 Object.keys(HA_FORM).forEach(k => {
@@ -3580,6 +3584,8 @@ addedFixtures++;
 }));
 }
 try { localStorage.setItem(FT_CACHE_KEY, JSON.stringify(FT_LOCAL_CACHE)); } catch (e) {}
+try { localStorage.setItem(HT_CACHE_KEY, JSON.stringify(HT_LOCAL_CACHE)); } catch (e) {}
+scoreSettled += await autoSyncFinishedScores(true);
 if (addedFixtures > 0 || settledCount > 0) {
 rebuildRollingWindow(true);
 if (typeof runStrictRollingEval === "function") runStrictRollingEval();
@@ -3623,6 +3629,137 @@ renderTodayKpis(); renderFixtures(); refreshVerifyAll(); openDetail(idx);
 if (btn) { btn.disabled = false; btn.textContent = "⚠️ 联网失败"; }
 }
 };
+function _extractEspnHtStr(c, hm, aw, hg, ag) {
+const hls = hm?.linescores?.[0]?.value;
+const als = aw?.linescores?.[0]?.value;
+if (hls != null && als != null && !isNaN(hls) && !isNaN(als)) {
+  return `${parseInt(hls, 10)}-${parseInt(als, 10)}`;
+}
+if (hg === 0 && ag === 0) return "0-0";
+const dets = c?.details || [];
+if (dets.some(d => d.scoringPlay)) {
+  let hh = 0, ha = 0;
+  const hId = hm?.id, aId = aw?.id;
+  for (const d of dets) {
+    if (!d.scoringPlay) continue;
+    const clk = d.clock?.value ?? 9999;
+    const disp = String(d.clock?.displayValue || "");
+    if (clk <= 2700 || disp.startsWith("45'")) {
+      const tid = d.team?.id;
+      if (tid === hId) hh++;
+      else if (tid === aId) ha++;
+    }
+  }
+  return `${hh}-${ha}`;
+}
+return null;
+}
+function _applySettledScore(m, ftStr, htStr) {
+const parts = ftStr.split("-").map(Number);
+if (parts.length !== 2 || isNaN(parts[0]) || isNaN(parts[1])) return false;
+const [hg, ag] = parts;
+m.done = true; m.postponed = false; m.ft = ftStr;
+m.hg = hg; m.ag = ag; m.tot = hg + ag; m.over25 = m.tot >= 3;
+if (m.estLine != null) m.mRes = ouScore(m.tot, m.estLine);
+FT_RESULTS[m.bkKey] = ftStr;
+FT_LOCAL_CACHE[m.bkKey] = ftStr;
+if (APP_DATA.lockedArchive && APP_DATA.lockedArchive[m.bkKey]) APP_DATA.lockedArchive[m.bkKey].ft = ftStr;
+if (htStr && /^\d+-\d+$/.test(htStr)) {
+  const [htH, htA] = htStr.split("-").map(Number);
+  m.ht = htStr; m.htH = htH; m.htA = htA; m.htTot = htH + htA; m.htBreakHit = m.htTot >= 1;
+  m.shH = Math.max(0, hg - htH); m.shA = Math.max(0, ag - htA); m.shTot = m.shH + m.shA; m.shHit = m.shTot >= 1;
+  HT_RESULTS[m.bkKey] = htStr;
+  HT_LOCAL_CACHE[m.bkKey] = htStr;
+}
+return true;
+}
+let _autoScoreBusy = false;
+async function autoSyncFinishedScores(silent = true) {
+if (_autoScoreBusy) return 0;
+const nowMs = Date.now();
+const pending = (typeof ALL_WEEK7 !== "undefined" ? ALL_WEEK7 : FIXTURES).filter(m => {
+  if (m.done || m.postponed) return false;
+  const slug = m.live?.slug || ESPN_LG_SLUGS[m.lg];
+  if (!slug) return false;
+  const koMs = new Date(`${m.date}T${m.time || "00:00"}:00+08:00`).getTime();
+  return !isNaN(koMs) && nowMs >= koMs + 105 * 60000;
+});
+if (!pending.length) return 0;
+_autoScoreBusy = true;
+let settled = 0;
+try {
+  const sbQueries = new Set();
+  pending.forEach(m => {
+    const slug = m.live?.slug || ESPN_LG_SLUGS[m.lg];
+    const ymd = m.date.replace(/-/g, "");
+    if (slug && ymd) sbQueries.add(`${slug}|${ymd}`);
+  });
+  const eidMap = {};
+  const nameRows = [];
+  await Promise.allSettled([...sbQueries].map(async q => {
+    const [sl, ymd] = q.split("|");
+    const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${sl}/scoreboard?dates=${ymd}`);
+    if (!r.ok) return;
+    const sj = await r.json();
+    for (const ev of (sj.events || [])) {
+      const eid = String(ev.id || "");
+      const c = (ev.competitions || [])[0];
+      if (!eid || !c) continue;
+      const hm = (c.competitors || []).find(x => x.homeAway === "home");
+      const aw = (c.competitors || []).find(x => x.homeAway === "away");
+      const stType = ev.status?.type || {};
+      const rec = {
+        done: !!stType.completed,
+        st: String(stType.name || "").toUpperCase(),
+        hg: hm ? parseInt(hm.score, 10) : NaN,
+        ag: aw ? parseInt(aw.score, 10) : NaN,
+        htStr: null,
+        hNames: [hm?.team?.displayName, hm?.team?.shortDisplayName, hm?.team?.name].filter(Boolean).map(_normTeamKey),
+        aNames: [aw?.team?.displayName, aw?.team?.shortDisplayName, aw?.team?.name].filter(Boolean).map(_normTeamKey),
+        sl
+      };
+      if (rec.done && !isNaN(rec.hg) && !isNaN(rec.ag)) {
+        rec.htStr = _extractEspnHtStr(c, hm, aw, rec.hg, rec.ag);
+      }
+      eidMap[eid] = rec;
+      nameRows.push(rec);
+    }
+  }));
+  pending.forEach(m => {
+    let hit = m.live?.eid ? eidMap[String(m.live.eid)] : null;
+    if (!hit) {
+      const sl = m.live?.slug || ESPN_LG_SLUGS[m.lg];
+      const nh = _normTeamKey(m.home), na = _normTeamKey(m.away);
+      const nhC = _normTeamKey(cn(m.home)), naC = _normTeamKey(cn(m.away));
+      hit = nameRows.find(r => r.sl === sl &&
+        r.hNames.some(x => x === nh || x === nhC) &&
+        r.aNames.some(x => x === na || x === naC)) || null;
+    }
+    if (!hit) return;
+    if (hit.done && !isNaN(hit.hg) && !isNaN(hit.ag)) {
+      if (_applySettledScore(m, `${hit.hg}-${hit.ag}`, hit.htStr)) settled++;
+    } else if (/POSTPONED|CANCELED|CANCELLED|ABANDONED|SUSPENDED/.test(hit.st)) {
+      m.postponed = true; m.ft = "POSTPONED";
+      FT_RESULTS[m.bkKey] = "POSTPONED"; FT_LOCAL_CACHE[m.bkKey] = "POSTPONED";
+      settled++;
+    }
+  });
+  if (settled > 0) {
+    try { localStorage.setItem(FT_CACHE_KEY, JSON.stringify(FT_LOCAL_CACHE)); } catch (e) {}
+    try { localStorage.setItem(HT_CACHE_KEY, JSON.stringify(HT_LOCAL_CACHE)); } catch (e) {}
+    if (typeof runStrictRollingEval === "function") runStrictRollingEval();
+    if (typeof renderTodayKpis === "function") renderTodayKpis();
+    if (typeof renderFixtures === "function") renderFixtures();
+    if (typeof refreshVerifyAll === "function") refreshVerifyAll();
+  }
+} catch (e) {
+} finally {
+  _autoScoreBusy = false;
+}
+return settled;
+}
+setTimeout(() => autoSyncFinishedScores(true), 1500);
+setInterval(() => autoSyncFinishedScores(true), 5 * 60 * 1000);
 document.getElementById("refreshLiveBtn").addEventListener("click", async function() {
 const btn = this;
 btn.disabled = true;
@@ -3661,7 +3798,8 @@ eidStatusMap[eid] = {
 done: !!stType.completed,
 st: String(stType.name || "").toUpperCase(),
 hg: hm ? parseInt(hm.score, 10) : NaN,
-ag: aw ? parseInt(aw.score, 10) : NaN
+ag: aw ? parseInt(aw.score, 10) : NaN,
+htStr: stType.completed ? _extractEspnHtStr(c, hm, aw, hm ? parseInt(hm.score, 10) : NaN, aw ? parseInt(aw.score, 10) : NaN) : null
 };
 }
 }));
@@ -3669,13 +3807,7 @@ pendingWithEid.forEach(m => {
 const hit = eidStatusMap[String(m.live.eid)];
 if (!hit) return;
 if (hit.done && !isNaN(hit.hg) && !isNaN(hit.ag)) {
-const ftStr = `${hit.hg}-${hit.ag}`;
-m.done = true; m.postponed = false; m.ft = ftStr;
-m.hg = hit.hg; m.ag = hit.ag; m.tot = hit.hg + hit.ag; m.over25 = m.tot >= 3;
-if (m.estLine != null) m.mRes = ouScore(m.tot, m.estLine);
-FT_RESULTS[m.bkKey] = ftStr;
-FT_LOCAL_CACHE[m.bkKey] = ftStr;
-if (APP_DATA.lockedArchive && APP_DATA.lockedArchive[m.bkKey]) APP_DATA.lockedArchive[m.bkKey].ft = ftStr;
+_applySettledScore(m, `${hit.hg}-${hit.ag}`, hit.htStr);
 scoreSettled++;
 } else if (/POSTPONED|CANCELED|CANCELLED|ABANDONED|SUSPENDED/.test(hit.st)) {
 m.postponed = true; m.ft = "POSTPONED";
@@ -3684,6 +3816,8 @@ FT_LOCAL_CACHE[m.bkKey] = "POSTPONED";
 }
 });
 try { localStorage.setItem(FT_CACHE_KEY, JSON.stringify(FT_LOCAL_CACHE)); } catch (e) {}
+try { localStorage.setItem(HT_CACHE_KEY, JSON.stringify(HT_LOCAL_CACHE)); } catch (e) {}
+scoreSettled += await autoSyncFinishedScores(true);
 }
 const oddsTargets = TODAY_POOL.filter(m => !m.done && !m.postponed && m.live && m.live.eid);
 for (let i = 0; i < oddsTargets.length; i += 8) {
