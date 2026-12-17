@@ -874,8 +874,8 @@ const aIsStar = !!(m.aTag && m.aTag.includes("⭐客场硬大球") && (m.aHistOv
 const hIsSuper = !!(m.hTag && m.hTag.includes("⭐⭐") && (m.hHistOv == null || m.hHistOv >= 70));
 const aIsSuper = !!(m.aTag && m.aTag.includes("⭐⭐") && (m.aHistOv == null || m.aHistOv >= 70));
 const hDeepWarn = m.hTag && m.hTag.includes("防深盘");
-const hIsHole = (m.hHistOv != null && m.hHistOv <= 36.5) || (m.hTag && m.hTag.includes("黑洞") && !hIsStar && (m.hHistOv == null || m.hHistOv <= 42));
-const aIsHole = (m.aHistOv != null && m.aHistOv <= 36.5) || (m.aTag && m.aTag.includes("黑洞") && !aIsStar && (m.aHistOv == null || m.aHistOv <= 42));
+const hIsHole = !!( (m.hHistOv != null && m.hHistOv <= 36.5) || (m.hTag && m.hTag.includes("黑洞") && !hIsStar) );
+const aIsHole = !!( (m.aHistOv != null && m.aHistOv <= 36.5) || (m.aTag && m.aTag.includes("黑洞") && !aIsStar) );
 if (hIsStar) add(8, `⭐主场硬大球：${hCn}${m.hHistMWin ? `（主盘赢${m.hHistMWin}%）` : ""}`);
 else if (hIsSuper) add(3, `⭐⭐全季大球王主队：${hCn}`);
 if (aIsStar) add(8, `⭐客场硬大球：${aCn}${m.aHistMWin ? `（客盘赢${m.aHistMWin}%）` : ""}`);
@@ -1134,7 +1134,7 @@ const _hHs = _lookupTmHalf(m.lg, m.home);
 const _aHs = _lookupTmHalf(m.lg, m.away);
 const htPctEst = (_hHs && _aHs) ? +((_hHs[1] + _aHs[2]) / 2).toFixed(1) : (_hHs ? +_hHs[1].toFixed(1) : (_aHs ? +_aHs[2].toFixed(1) : null));
 const shPctEst = (_hHs && _aHs) ? +((_hHs[4] + _aHs[5]) / 2).toFixed(1) : (_hHs ? +_hHs[4].toFixed(1) : (_aHs ? +_aHs[5].toFixed(1) : null));
-const htTrap = (v3?.ht5 != null && v3.ht5 < 65)
+const htTrap = hIsHole || aIsHole || (v3?.ht5 != null && v3.ht5 < 65)
 || (isSlowHtLg && o25Cur != null && o25Cur >= 2.10 && euDVal != null && euDVal <= 3.20 && absAh <= 0.25);
 const liveDropBoost = (o25Drop >= 0.04 || (m.dp != null && m.dp >= 0.012)) ? 0.012 : 0;
 let pHT = null, pSH = null;
