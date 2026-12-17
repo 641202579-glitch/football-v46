@@ -2164,7 +2164,7 @@ return `
 <span class="lg-badge" style="${lgBadgeStyle(m.lg)}">${m.lg}</span>
 <span class="num">京 ${m.bjTime}</span>
 ${ev.htBreak?.isHtBreak ? `<span class="${ev.htBreak.tier==='HOT'?'ht-brk-hot':'ht-brk-warm'}" title="上半场概率模型依据：${ev.htBreak.tip}">${ev.htBreak.label}${ev.htBreak.prob!=null?` ${ev.htBreak.prob}%`:""}</span>` : ""}
-${ev.htBreak?.isNewModel ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;white-space:nowrap;" title="新模型命中（便于复盘区分）：${ev.htBreak.newModelCodes.join(' + ')}">${ev.htBreak.isPureNewModel ? '🆕纯新模型' : '🆕新模型'}·${ev.htBreak.newModelCodes[0].replace('🆕','')}</span>` : ""}
+${ev.htBreak?.isNewModel ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:linear-gradient(135deg,#0284c7,#2563eb);color:#fff;white-space:nowrap;" title="上半场新模型命中（便于复盘区分）：${ev.htBreak.newModelCodes.join(' + ')}">${ev.htBreak.isPureNewModel ? '🆕上半场纯新模型' : '🆕上半场新模型'}·${ev.htBreak.newModelCodes[0].replace('🆕','')}</span>` : ""}
 ${ev.shBreak?.isShBreak ? `<span class="sh-brk-hot" title="下半场概率模型依据：${ev.shBreak.tip}">${ev.shBreak.label}${ev.shBreak.prob!=null?` ${ev.shBreak.prob}%`:""}</span>` : ""}
 ${(() => { const kc = getKingConfirmInfo(m); return kc.isConfirmed ? `<span style="display:inline-flex;align-items:center;padding:1px 7px;border-radius:999px;font-size:10.5px;font-weight:900;background:#ecfdf5;color:#047857;border:1px solid #34d399;white-space:nowrap;" title="王牌初筛+临场双重确认：${kc.reasons.join(' + ')}">✅ 王牌双重确认</span>` : ""; })()}
 ${m.ref ? `<span>👨‍⚖️ ${m.ref}</span>` : ""}
