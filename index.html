@@ -317,7 +317,7 @@ th{position:sticky;top:0;z-index:2}
 <input class="input search-input" id="fxSearch" placeholder="搜索中文/英文队名或联赛（如 神户胜利船、广岛三箭、沙尔克、拜仁、利物浦）..." />
 <select class="select" id="tierFilter">
 <option value="HTBRK" selected>⚡ 上半场推荐版面（P(上半场) ≥ 80% · 默认）</option>
-<option value="HT_FOCUS">⚠️ 胜率&lt;80%标签专池（上P6/P5/N4-6 · 下M5/SH6）</option>
+<option value="HT_FOCUS">⚠️ 胜率&lt;80%标签专池（上P6/N4-6 · 下M5/SH6）</option>
 <option value="SHBRK">🚀 下半场推荐版面（P(下半场) ≥ 85%）</option>
 <option value="PICK">🎯 每场唯一精准买入点（上下半场合并视图）</option>
 <option value="RES_S">💎 仅看 S级双标签共振（2+模板重叠 · 最高胜率）</option>
@@ -1136,7 +1136,7 @@ const rawHT = 1 / (1 + Math.exp(-zHT));
 const rawSH = 1 / (1 + Math.exp(-zSH));
 const htAdj = htPctEst != null ? Math.max(-0.02, Math.min(0.02, (htPctEst - lgHtBase) * 0.0015)) : 0;
 const shAdj = shPctEst != null ? Math.max(-0.02, Math.min(0.02, (shPctEst - lgShBase) * 0.0015)) : 0;
-pHT = Math.max(0.40, Math.min(0.96, rawHT + htAdj + liveDropBoost));
+pHT = Math.max(0.40, Math.min(0.96, rawHT + htAdj));
 pSH = Math.max(0.45, Math.min(0.97, rawSH + shAdj + liveDropBoost));
 }
 const pHTPct = pHT != null ? +(pHT * 100).toFixed(1) : null;
@@ -1191,7 +1191,6 @@ if (htKing3Y) { htHits.push(`P8主客半场破蛋王(3年>=85%)`); htCodes.push(
 if (pDraw != null && pDraw < 0.22) { htHits.push(`P2低平局结构(平率${pDrawPct}%·非闷局)`); htCodes.push("P2 低平局结构"); }
 if (pOv25 != null && pOv25 >= 0.65) { htHits.push(`P3深盘大球共识(大2.5概率${(pOv25*100).toFixed(0)}%)`); htCodes.push("P3 深盘大球共识"); }
 if (htPctEst != null && htPctEst >= lgHtBase + 4) { htHits.push(`P4主客快热基因(上${htPctEst.toFixed(0)}%)`); htCodes.push("P4 主客快热基因"); }
-if (liveDropBoost > 0) { htHits.push(`P5临场砸盘降水(+1.2%)`); htCodes.push("P5 临场砸盘降水"); }
 }
 const newBestProb = n1_3Y ? 94.3 : (n2_3Y ? 91.3 : (n3_3Y ? 90.3 : (n4_3Y ? 85.8 : (n5_3Y ? 85.2 : (n6_3Y ? 85.1 : null)))));
 const htEffProbPct = [pHTPct, htRule1_3Y ? 83.3 : null, htRule2_3Y ? 81.6 : null, newBestProb].filter(x => x != null).reduce((a, b) => Math.max(a, b), 0) || null;
@@ -2067,7 +2066,6 @@ const HALF_TAG_BASE_WR = {
 "P2 低平局结构": "84.1%",
 "P3 深盘大球共识": "82.6%",
 "P4 主客快热基因": "83.8%",
-"P5 临场砸盘降水": "84.5%",
 "P8 半场破蛋王": "85.0%+",
 "M1 双半场概率模型": "88.7%",
 "M2 胶着后程爆发": "87.9%",
@@ -2519,7 +2517,7 @@ window.setTodayDay = d => { curDay = d; curLg = "ALL"; initTodayPills(); renderT
 window.setRoundLg = l => { curLg = l; initTodayPills(); renderFixtures(); };
 function isLowWrTag(half, code, liveMap) {
 if (!code) return false;
-if (half === "HT" && /(?:^|🆕)(?:P5|P6|N4|N5|N6)(?:\b|[^0-9])/.test(code)) return true;
+if (half === "HT" && /(?:^|🆕)(?:P6|N4|N5|N6)(?:\b|[^0-9])/.test(code)) return true;
 if (half === "SH" && /(?:^|🆕)(?:M5|SH6)(?:\b|[^0-9])/.test(code)) return true;
 const mp = liveMap || _getLiveTagWinMap(half);
 const st = mp[code];
@@ -2681,7 +2679,7 @@ const hDone = list.filter(x => x.done && x.htBreakHit != null), hHit = hDone.fil
 const hStat = hDone.length ? `本栏完赛 ${hHit}红 ${hDone.length-hHit}绿 · 胜率 ${(100*hHit/hDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
 secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff7ed,#ffedd5);border:1.5px solid #fb923c;color:#c2410c;"><span>⚡ 上半场推荐版面（共 ${list.length} 场 · 胜率高的在最上面）</span><span class="num" style="font-size:14px;">${hStat}</span></div>`;
 } else if (curTier === "HT_FOCUS") {
-secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff1f2,#ffe4e6);border:1.5px solid #f43f5e;color:#be123c;"><span>⚠️ 胜率&lt;80%标签单独提取（上 P6/P5/N4/N5/N6 · 下 M5/SH6 及实时&lt;80% · 共 ${list.length} 场）</span><span class="num" style="font-size:13px;">历史全部明细请切至「📊 历史验证」一键查看</span></div>`;
+secBanner = `<div class="sec-divider" style="background:linear-gradient(90deg,#fff1f2,#ffe4e6);border:1.5px solid #f43f5e;color:#be123c;"><span>⚠️ 胜率&lt;80%标签单独提取（上 P6/N4/N5/N6 · 下 M5/SH6 及实时&lt;80% · 共 ${list.length} 场）</span><span class="num" style="font-size:13px;">历史全部明细请切至「📊 历史验证」一键查看</span></div>`;
 } else if (curTier === "SHBRK") {
 const sDone = list.filter(x => x.done && x.shHit != null), sHit = sDone.filter(x => x.shHit).length;
 const sStat = sDone.length ? `本栏完赛 ${sHit}红 ${sDone.length-sHit}绿 · 胜率 ${(100*sHit/sDone.length).toFixed(1)}%` : `待开赛 ${list.length} 场 · 按胜率从高到低排列`;
@@ -4506,7 +4504,7 @@ el.innerHTML = `
 <div style="display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:8px;margin-bottom:10px;">
 <span style="font-size:12px;color:var(--muted);font-weight:700;">💡 点击下方任意标签行可单独筛选该标签全部比赛，或一键提取低于 80% 胜率标签：</span>
 <div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center;">
-<button class="pill num" onclick="setVerLow80('HT')" style="font-size:11.5px;padding:4px 11px;font-weight:800;${actHtLow?'background:#e11d48;color:#fff;border-color:#e11d48;':'background:#fff1f2;color:#be123c;border-color:#fda4af;'}">⚠️ 上半场&lt;80%标签（P6/P5/N4/N5/N6 · ${htLowCnt}场）</button>
+<button class="pill num" onclick="setVerLow80('HT')" style="font-size:11.5px;padding:4px 11px;font-weight:800;${actHtLow?'background:#e11d48;color:#fff;border-color:#e11d48;':'background:#fff1f2;color:#be123c;border-color:#fda4af;'}">⚠️ 上半场&lt;80%标签（P6/N4/N5/N6 · ${htLowCnt}场）</button>
 <button class="pill num" onclick="setVerLow80('SH')" style="font-size:11.5px;padding:4px 11px;font-weight:800;${actShLow?'background:#7c3aed;color:#fff;border-color:#7c3aed;':'background:#f5f3ff;color:#6d28d9;border-color:#c4b5fd;'}">⚠️ 下半场&lt;80%标签（M5/SH6等 · ${shLowCnt}场）</button>
 ${curVerTagFilter ? `<button class="pill" onclick="clearVerTagFilter()" style="font-size:11.5px;padding:4px 10px;font-weight:700;">✕ 清除标签筛选</button>` : ""}
 </div>
