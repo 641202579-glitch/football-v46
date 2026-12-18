@@ -87,43 +87,62 @@ def parse_dk_odds(comp):
     return dk if dk else None
 
 
+HEADERS = {
+    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36",
+    "Accept": "application/json, text/plain, */*",
+    "Accept-Language": "en-US,en;q=0.9",
+}
+
+
 def fetch_espn_scores(slug: str, date_range: str):
     out = []
-    url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={date_range}&limit=100"
-    try:
-        req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
-        j = json.loads(urllib.request.urlopen(req, timeout=12).read().decode("utf-8"))
-        for ev in j.get("events", []):
-            eid = str(ev.get("id") or "")
-            comp = (ev.get("competitions") or [{}])[0]
-            st = (comp.get("status") or {}).get("type") or {}
-            completed = bool(st.get("completed"))
-            dt_utc = ev.get("date", "")
-            try:
-                dt_obj = datetime.datetime.fromisoformat(dt_utc.replace("Z", "+00:00")) + datetime.timedelta(hours=8)
-                bj_date = dt_obj.strftime("%Y-%m-%d")
-                bj_time = dt_obj.strftime("%H:%M")
-            except Exception:
-                bj_date, bj_time = dt_utc[:10], "00:00"
+    seen_eids = set()
+    if "-" in date_range:
+        s_str, e_str = date_range.split("-", 1)
+        d_cur = datetime.datetime.strptime(s_str, "%Y%m%d").date()
+        d_end = datetime.datetime.strptime(e_str, "%Y%m%d").date()
+        days = []
+        while d_cur <= d_end:
+            days.append(d_cur.strftime("%Y%m%d"))
+            d_cur += datetime.timedelta(days=1)
+    else:
+        days = [date_range]
 
-            comps = comp.get("competitors") or []
-            if len(comps) != 2:
-                continue
-            home_c = next((c for c in comps if c.get("homeAway") == "home"), comps[0])
-            away_c = next((c for c in comps if c.get("homeAway") == "away"), comps[1])
-            h_disp = home_c.get("team", {}).get("shortDisplayName") or home_c.get("team", {}).get("displayName", "")
-            a_disp = away_c.get("team", {}).get("shortDisplayName") or away_c.get("team", {}).get("displayName", "")
-            h_names = [home_c.get("team", {}).get("displayName", ""), home_c.get("team", {}).get("shortDisplayName", ""), home_c.get("team", {}).get("name", "")]
-            a_names = [away_c.get("team", {}).get("displayName", ""), away_c.get("team", {}).get("shortDisplayName", ""), away_c.get("team", {}).get("name", "")]
+    for day in days:
+        url = f"https://site.api.espn.com/apis/site/v2/sports/soccer/{slug}/scoreboard?dates={day}&limit=100"
+        try:
+            req = urllib.request.Request(url, headers=HEADERS)
+            j = json.loads(urllib.request.urlopen(req, timeout=12).read().decode("utf-8"))
+            for ev in j.get("events", []):
+                eid = str(ev.get("id") or "")
+                if eid and eid in seen_eids:
+                    continue
+                if eid:
+                    seen_eids.add(eid)
+                comp = (ev.get("competitions") or [{}])[0]
+                st = (comp.get("status") or {}).get("type") or {}
+                completed = bool(st.get("completed"))
+                dt_utc = ev.get("date", "")
+                try:
+                    dt_obj = datetime.datetime.fromisoformat(dt_utc.replace("Z", "+00:00")) + datetime.timedelta(hours=8)
+                    bj_date = dt_obj.strftime("%Y-%m-%d")
+                    bj_time = dt_obj.strftime("%H:%M")
+                except Exception:
+                    bj_date, bj_time = dt_utc[:10], "00:00"
 
-            ft_str, ht_str = None, None
-            if completed:
-                ft_str = f"{home_c.get('score')}-{away_c.get('score')}"
-                hls = home_c.get("linescores") or []
-                als = away_c.get("linescores") or []
-                if hls and als and hls[0].get("value") is not None and als[0].get("value") is not None:
-                    ht_str = f"{int(hls[0]['value'])}-{int(als[0]['value'])}"
-                else:
+                comps = comp.get("competitors") or []
+                if len(comps) != 2:
+                    continue
+                home_c = next((c for c in comps if c.get("homeAway") == "home"), comps[0])
+                away_c = next((c for c in comps if c.get("homeAway") == "away"), comps[1])
+                h_disp = home_c.get("team", {}).get("shortDisplayName") or home_c.get("team", {}).get("displayName", "")
+                a_disp = away_c.get("team", {}).get("shortDisplayName") or away_c.get("team", {}).get("displayName", "")
+                h_names = [home_c.get("team", {}).get("displayName", ""), home_c.get("team", {}).get("shortDisplayName", ""), home_c.get("team", {}).get("name", "")]
+                a_names = [away_c.get("team", {}).get("displayName", ""), away_c.get("team", {}).get("shortDisplayName", ""), away_c.get("team", {}).get("name", "")]
+
+                ft_str, ht_str, timeline = None, None, []
+                if completed:
+                    ft_str = f"{home_c.get('score')}-{away_c.get('score')}"
                     dets = comp.get("details") or []
                     h_id, a_id = home_c.get("id"), away_c.get("id")
                     hh, ha, has_det = 0, 0, False
@@ -131,26 +150,50 @@ def fetch_espn_scores(slug: str, date_range: str):
                         if d.get("scoringPlay"):
                             has_det = True
                             clk = (d.get("clock") or {}).get("value", 9999)
-                            disp = str((d.get("clock") or {}).get("displayValue", ""))
+                            disp = str((d.get("clock") or {}).get("displayValue", "")).strip()
+                            tid = (d.get("team") or {}).get("id")
+                            side = "h" if tid == h_id else ("a" if tid == a_id else "")
+                            ath = (d.get("athletesInvolved") or [{}])[0]
+                            pname = ath.get("shortName") or ath.get("displayName") or ""
+                            gtype = ""
+                            if d.get("penaltyKick"):
+                                gtype = "pen"
+                            elif d.get("ownGoal"):
+                                gtype = "og"
+                            if side:
+                                item = {"m": disp or f"{int(clk // 60)}'", "s": side}
+                                if pname:
+                                    item["p"] = pname
+                                if gtype:
+                                    item["t"] = gtype
+                                timeline.append((clk, item))
                             if clk <= 2700 or disp.startswith("45'"):
-                                tid = (d.get("team") or {}).get("id")
                                 if tid == h_id:
                                     hh += 1
                                 elif tid == a_id:
                                     ha += 1
-                    if has_det or ft_str == "0-0":
+                    timeline.sort(key=lambda x: x[0])
+                    timeline = [x[1] for x in timeline]
+                    hls = home_c.get("linescores") or []
+                    als = away_c.get("linescores") or []
+                    if hls and als and hls[0].get("value") is not None and als[0].get("value") is not None:
+                        ht_str = f"{int(hls[0]['value'])}-{int(als[0]['value'])}"
+                    elif has_det or ft_str == "0-0":
                         ht_str = f"{hh}-{ha}"
 
-            dk = parse_dk_odds(comp)
-            out.append({
-                "eid": eid, "slug": slug, "completed": completed,
-                "bj_date": bj_date, "bj_time": bj_time,
-                "h_disp": h_disp, "a_disp": a_disp,
-                "h_names": h_names, "a_names": a_names,
-                "ft": ft_str, "ht": ht_str, "dk": dk,
-            })
-    except Exception:
-        pass
+                try:
+                    dk = parse_dk_odds(comp)
+                except Exception:
+                    dk = None
+                out.append({
+                    "eid": eid, "slug": slug, "completed": completed,
+                    "bj_date": bj_date, "bj_time": bj_time,
+                    "h_disp": h_disp, "a_disp": a_disp,
+                    "h_names": h_names, "a_names": a_names,
+                    "ft": ft_str, "ht": ht_str, "timeline": timeline, "dk": dk,
+                })
+        except Exception:
+            pass
     return out
 
 
@@ -191,11 +234,12 @@ def main():
     bj_today = bj_now.strftime("%Y-%m-%d")
     bj_min_keep = (bj_now - datetime.timedelta(days=10)).strftime("%Y-%m-%d")
     bj_max_next = (bj_now + datetime.timedelta(days=7)).strftime("%Y-%m-%d")
-    date_range = f"{(bj_now - datetime.timedelta(days=4)).strftime('%Y%m%d')}-{(bj_now + datetime.timedelta(days=7)).strftime('%Y%m%d')}"
+    date_range = f"{(bj_now - datetime.timedelta(days=6)).strftime('%Y%m%d')}-{(bj_now + datetime.timedelta(days=7)).strftime('%Y%m%d')}"
     ymds = [(bj_now - datetime.timedelta(days=i)).strftime("%Y%m%d") for i in range(4)]
 
     ft_res = app.get("ftResults", {})
     ht_res = app.get("htResults", {})
+    gt_res = app.get("goalTimeline", {})
     cn_map = app.get("cn", {})
     live_map = app.get("live", {})
     nxt = app.get("next", [])
@@ -235,21 +279,21 @@ def main():
     # Trim stale next older than 10 days
     nxt = [r for r in nxt if r[2] >= bj_min_keep]
 
-    # 2. Settle finished FT & HT scores
+    # 2. Settle finished FT, HT scores & goal timelines
     pending = []
     seen = set()
     for row in app.get("fx", []):
         lg, dt, tm, h, a = row[0], row[1], row[2], row[5], row[6]
         if dt <= bj_today:
             k = f"{lg}|{dt}|{h}|{a}"
-            if k not in ft_res and k not in seen:
+            if (k not in ft_res or k not in gt_res) and k not in seen:
                 seen.add(k)
                 pending.append((lg, dt, h, a, k))
     for row in nxt:
         lg, dt, tm, h, a = row[0], row[2], row[3], row[4], row[5]
         if dt <= bj_today:
             k = f"{lg}|{dt}|{h}|{a}"
-            if k not in ft_res and k not in seen:
+            if (k not in ft_res or k not in gt_res) and k not in seen:
                 seen.add(k)
                 pending.append((lg, dt, h, a, k))
 
@@ -259,11 +303,20 @@ def main():
             for res in ex.map(fetch_titan_over, ymds):
                 titan_rows.extend(res)
 
+    cn_to_en = {}
+    for en_k, cn_v in cn_map.items():
+        if cn_v:
+            cn_to_en.setdefault(cn_v, set()).add(norm(en_k))
+
     updated_scores = 0
     for lg, dt, h, a, k in pending:
         h_cn, a_cn = cn_map.get(h, h), cn_map.get(a, a)
         nh, na, nh_cn, na_cn = norm(h), norm(a), norm(h_cn), norm(a_cn)
-        matched_ft, matched_ht = None, None
+        nh_cands = {nh} | cn_to_en.get(h, set()) | cn_to_en.get(h_cn, set())
+        na_cands = {na} | cn_to_en.get(a, set()) | cn_to_en.get(a_cn, set())
+        nh_cands.discard("")
+        na_cands.discard("")
+        matched_ft, matched_ht, matched_tl = None, None, None
 
         for ev in espn_by_lg.get(lg, []):
             if not ev["completed"]:
@@ -272,11 +325,13 @@ def main():
                 continue
             hn_set = {norm(x) for x in ev["h_names"] if x}
             an_set = {norm(x) for x in ev["a_names"] if x}
-            if (nh in hn_set or any(nh in x or x in nh for x in hn_set if len(x) >= 4)) and (na in an_set or any(na in x or x in na for x in an_set if len(x) >= 4)):
-                matched_ft, matched_ht = ev["ft"], ev["ht"]
+            h_ok = any(c in hn_set or any(c in x or x in c for x in hn_set if len(x) >= 4 and len(c) >= 4) for c in nh_cands)
+            a_ok = any(c in an_set or any(c in x or x in c for x in an_set if len(x) >= 4 and len(c) >= 4) for c in na_cands)
+            if h_ok and a_ok:
+                matched_ft, matched_ht, matched_tl = ev["ft"], ev["ht"], ev.get("timeline")
                 break
 
-        if not matched_ft:
+        if not matched_ft and k not in ft_res:
             for _, tds, ft_s, ht_s in titan_rows:
                 row_norm = norm(" ".join(tds))
                 if (nh_cn and nh_cn in row_norm and na_cn and na_cn in row_norm) or (nh in row_norm and na in row_norm):
@@ -284,14 +339,19 @@ def main():
                     break
 
         if matched_ft:
-            ft_res[k] = matched_ft
-            if matched_ht:
+            if k not in ft_res:
+                ft_res[k] = matched_ft
+                updated_scores += 1
+            if matched_ht and k not in ht_res:
                 ht_res[k] = matched_ht
-            updated_scores += 1
+            if matched_tl is not None and k not in gt_res:
+                gt_res[k] = matched_tl
+                updated_scores += 1
 
     if updated_scores > 0 or added_next > 0 or updated_live > 0:
         app["ftResults"] = ft_res
         app["htResults"] = ht_res
+        app["goalTimeline"] = gt_res
         app["next"] = nxt
         app["live"] = live_map
         app["gen"] = bj_now.strftime("%Y-%m-%d %H:%M")
