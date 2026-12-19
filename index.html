@@ -3681,26 +3681,64 @@ window.syncInplayLiveStats = async function(idx) {
 const m = ALL_BY_IDX[idx];
 const btn = document.getElementById("inplaySyncBtn");
 if (!m || !btn) return;
-const slug = ESPN_LG_SLUGS[m.lg];
-const eid = m.live?.eid;
-if (!slug || !eid) {
-btn.textContent = "⚠️ 暂无实时ID·请手动填";
-setTimeout(() => { btn.textContent = "📡 同步赛中实时数据"; }, 2200);
+const slug = m.live?.slug || ESPN_LG_SLUGS[m.lg];
+if (!slug) {
+btn.textContent = "⚠️ 该联赛暂不支持自动拉取·请手填";
+setTimeout(() => { if (btn) btn.textContent = "📡 同步赛中实时数据"; }, 2600);
 return;
 }
 btn.disabled = true;
 btn.textContent = "⏳ 拉取赛中数据...";
 try {
-const r = await fetch(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${eid}`);
-if (!r.ok) throw new Error("HTTP " + r.status);
-const sj = await r.json();
+let eid = m.live?.eid;
+if (!eid) {
+const d1 = (m.bjDate || m.date || NOW_BJ_ISO).replace(/-/g, "");
+const d0 = shiftBjIso(m.bjDate || m.date || NOW_BJ_ISO, -1).replace(/-/g, "");
+const nh = _normTeamKey(m.home), na = _normTeamKey(m.away);
+const nhC = _normTeamKey(cn(m.home)), naC = _normTeamKey(cn(m.away));
+const [r1, r0] = await Promise.all([
+_fetchJsonWithTimeout(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${d1}`, 7000),
+_fetchJsonWithTimeout(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/scoreboard?dates=${d0}`, 7000)
+]);
+const evs = [...(r1?.events || []), ...(r0?.events || [])];
+for (const ev of evs) {
+const c = (ev.competitions || [])[0];
+if (!c) continue;
+const hm = (c.competitors || []).find(x => x.homeAway === "home");
+const aw = (c.competitors || []).find(x => x.homeAway === "away");
+if (!hm || !aw) continue;
+const hList = [hm.team?.displayName, hm.team?.shortDisplayName, hm.team?.name].filter(Boolean);
+const aList = [aw.team?.displayName, aw.team?.shortDisplayName, aw.team?.name].filter(Boolean);
+const hHit = hList.some(x => { const k = _normTeamKey(x), kc = _normTeamKey(cn(x)); return k === nh || k === nhC || kc === nhC || (k.length >= 4 && nh.length >= 4 && (k.includes(nh) || nh.includes(k))); });
+const aHit = aList.some(x => { const k = _normTeamKey(x), kc = _normTeamKey(cn(x)); return k === na || k === naC || kc === naC || (k.length >= 4 && na.length >= 4 && (k.includes(na) || na.includes(k))); });
+if (hHit && aHit) {
+eid = String(ev.id);
+m.live = { ...(m.live || {}), slug, eid };
+LIVE_MAP[m.bkKey] = { ...(LIVE_MAP[m.bkKey] || {}), slug, eid };
+break;
+}
+}
+}
+if (!eid) {
+btn.textContent = "⚠️ 未匹配到赛中场次·请手填";
+return;
+}
+const sj = await _fetchJsonWithTimeout(`https://site.api.espn.com/apis/site/v2/sports/soccer/${slug}/summary?event=${eid}`, 8000);
+if (!sj) throw new Error("fetch failed");
 const comp = sj.header?.competitions?.[0];
+const stState = String(comp?.status?.type?.state || "").toLowerCase();
+if (stState === "pre") {
+btn.textContent = "⏳ 本场尚未开赛";
+return;
+}
 if (comp) {
 const hm = (comp.competitors || []).find(x => x.homeAway === "home");
 const aw = (comp.competitors || []).find(x => x.homeAway === "away");
 if (hm?.score != null) document.getElementById("ipHg").value = Number(hm.score) || 0;
 if (aw?.score != null) document.getElementById("ipAg").value = Number(aw.score) || 0;
-const clk = String(comp.status?.displayClock || "").replace(/[^0-9]/g, "");
+const clkRaw = String(comp.status?.displayClock || comp.status?.type?.shortDetail || "");
+const isHt = /HT|HALF/i.test(clkRaw);
+const clk = isHt ? "45" : clkRaw.replace(/[^0-9]/g, "");
 if (clk) document.getElementById("ipMin").value = Math.min(95, Math.max(1, Number(clk)));
 }
 const teamsBox = sj.boxscore?.teams || [];
@@ -3720,11 +3758,13 @@ document.getElementById("ipShots").value = totShots;
 document.getElementById("ipSot").value = totSot;
 document.getElementById("ipCor").value = totCor;
 if (totRed > 0) document.getElementById("ipTempo").value = "red";
+btn.textContent = "✅ 已同步实时数据";
+} else {
+btn.textContent = "⚠️ 已同步比分·暂无射门统计";
 }
 evalInplayMatch(idx);
-btn.textContent = "✅ 已同步实时数据";
 } catch (e) {
-btn.textContent = "⚠️ 暂未开赛或网络受限";
+btn.textContent = "⚠️ 网络受限·请手动填";
 } finally {
 btn.disabled = false;
 setTimeout(() => { if (btn) btn.textContent = "📡 同步赛中实时数据"; }, 2600);

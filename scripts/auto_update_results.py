@@ -276,6 +276,50 @@ def main():
                 live_map[bk_key] = cur
                 updated_live += 1
 
+    cn_to_en = {}
+    for en_k, cn_v in cn_map.items():
+        if cn_v:
+            cn_to_en.setdefault(cn_v, set()).add(norm(en_k))
+
+    # 1.5 Bind ESPN eid & dk odds to existing fx/next rows (including Chinese-named fixtures)
+    all_sched = []
+    for row in app.get("fx", []):
+        all_sched.append((row[0], row[1], row[5], row[6]))
+    for row in nxt:
+        all_sched.append((row[0], row[2], row[4], row[5]))
+    for lg, dt, h, a in all_sched:
+        if dt < bj_today:
+            continue
+        bk_key = f"{lg}|{dt}|{h}|{a}"
+        if (live_map.get(bk_key) or {}).get("eid") and (live_map.get(bk_key) or {}).get("dk"):
+            continue
+        h_cn, a_cn = cn_map.get(h, h), cn_map.get(a, a)
+        nh, na = norm(h), norm(a)
+        nh_cands = {nh} | cn_to_en.get(h, set()) | cn_to_en.get(h_cn, set())
+        na_cands = {na} | cn_to_en.get(a, set()) | cn_to_en.get(a_cn, set())
+        nh_cands.discard("")
+        na_cands.discard("")
+        for ev in espn_by_lg.get(lg, []):
+            if not ev.get("eid"):
+                continue
+            if abs((datetime.date.fromisoformat(ev["bj_date"]) - datetime.date.fromisoformat(dt)).days) > 1:
+                continue
+            hn_set = {norm(x) for x in ev["h_names"] if x}
+            an_set = {norm(x) for x in ev["a_names"] if x}
+            h_ok = any(c in hn_set or any(c in x or x in c for x in hn_set if len(x) >= 4 and len(c) >= 4) for c in nh_cands)
+            a_ok = any(c in an_set or any(c in x or x in c for x in an_set if len(x) >= 4 and len(c) >= 4) for c in na_cands)
+            if h_ok and a_ok:
+                cur = live_map.get(bk_key) or {"slug": ev["slug"], "eid": ev["eid"], "b365": None}
+                if not cur.get("eid"):
+                    cur["eid"] = ev["eid"]
+                if not cur.get("slug"):
+                    cur["slug"] = ev["slug"]
+                if ev.get("dk"):
+                    cur["dk"] = ev["dk"]
+                live_map[bk_key] = cur
+                updated_live += 1
+                break
+
     # Trim stale next older than 10 days
     nxt = [r for r in nxt if r[2] >= bj_min_keep]
 
@@ -302,11 +346,6 @@ def main():
         with concurrent.futures.ThreadPoolExecutor(max_workers=4) as ex:
             for res in ex.map(fetch_titan_over, ymds):
                 titan_rows.extend(res)
-
-    cn_to_en = {}
-    for en_k, cn_v in cn_map.items():
-        if cn_v:
-            cn_to_en.setdefault(cn_v, set()).add(norm(en_k))
 
     updated_scores = 0
     for lg, dt, h, a, k in pending:
