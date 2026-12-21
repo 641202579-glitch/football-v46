@@ -1204,10 +1204,11 @@ const passRec70Strict = (m.lg === "德乙")
 ? ((formScore == null || formScore >= c80.minForm) && (ovStRatio == null || ovStRatio >= c80.minSt))
 : ((formScore == null || formScore >= Math.max(64, c80.minForm - 2)) && (ovStRatio == null || ovStRatio >= Math.max(0.92, c80.minSt - 0.03)));
 const isCupBan = CUP_BAN_LG.has(m.lg);
-let tier = "SKIP", tierLabel = isCupBan ? "🚫杯赛不推荐" : "🚫不推荐·未达80%精选线", isRec = false;
-if (!isCupBan && score >= 80 && !severeTrap && passOverForm && passOverDp && passOverLg && passCore80Strict) { tier = "REC80"; tierLabel = "🔥核心大·≥80分"; isRec = true; }
-else if (!isCupBan && score >= 76 && score < 80 && !severeTrap && passOverForm && passOverDp && passOverLg && passRec70Strict) { tier = "REC70"; tierLabel = "🎯精选大·76-79"; isRec = true; }
-else if (!isCupBan && (severeTrap || score < 50)) { tier = "BAN"; tierLabel = "🚫避雷·未达标"; isRec = false; }
+const noRealOdds = (m.hasRealOdds === false) || (!m.hasOdds && !(m.live?.b365?.ouC || m.live?.dk?.ouC || m.bk?.ou));
+let tier = "SKIP", tierLabel = isCupBan ? "🚫杯赛不推荐" : (noRealOdds ? "🚫无真实盘口·不推荐" : "🚫不推荐·未达80%精选线"), isRec = false;
+if (!isCupBan && !noRealOdds && score >= 80 && !severeTrap && passOverForm && passOverDp && passOverLg && passCore80Strict) { tier = "REC80"; tierLabel = "🔥核心大·≥80分"; isRec = true; }
+else if (!isCupBan && !noRealOdds && score >= 76 && score < 80 && !severeTrap && passOverForm && passOverDp && passOverLg && passRec70Strict) { tier = "REC70"; tierLabel = "🎯精选大·76-79"; isRec = true; }
+else if (!isCupBan && !noRealOdds && (severeTrap || score < 50)) { tier = "BAN"; tierLabel = "🚫避雷·未达标"; isRec = false; }
 const HT_SLOW_LG = new Set(["西乙","法乙","西甲","葡超","意甲","芬兰超"]);
 const isSlowHtLg = HT_SLOW_LG.has(m.lg);
 const euHVal = m.euH ?? m.live?.b365?.euC?.[0] ?? m.live?.dk?.euC?.[0] ?? null;
@@ -1239,7 +1240,7 @@ const _hHs = _lookupTmHalf(m.lg, m.home);
 const _aHs = _lookupTmHalf(m.lg, m.away);
 const htPctEst = (_hHs && _aHs) ? +((_hHs[1] + _aHs[2]) / 2).toFixed(1) : (_hHs ? +_hHs[1].toFixed(1) : (_aHs ? +_aHs[2].toFixed(1) : null));
 const shPctEst = (_hHs && _aHs) ? +((_hHs[4] + _aHs[5]) / 2).toFixed(1) : (_hHs ? +_hHs[4].toFixed(1) : (_aHs ? +_aHs[5].toFixed(1) : null));
-const htTrap = isCupBan || hIsHole || aIsHole || (v3?.ht5 != null && v3.ht5 < 65)
+const htTrap = isCupBan || noRealOdds || hIsHole || aIsHole || (v3?.ht5 != null && v3.ht5 < 65)
 || (isSlowHtLg && o25Cur != null && o25Cur >= 2.10 && euDVal != null && euDVal <= 3.20 && absAh <= 0.25);
 const liveDropBoost = (o25Drop >= 0.04 || (m.dp != null && m.dp >= 0.012)) ? 0.012 : 0;
 let pHT = null, pSH = null;
@@ -1380,17 +1381,37 @@ m.dp = 0.035;  // 临场主动升盘，视为大球升温
 }
 }
 const FIXTURES = APP_DATA.fx.map((f, idx) => {
-if (f[8] == null && APP_DATA.bench && APP_DATA.bench[f[0]]) {
-const b = APP_DATA.bench[f[0]];
-const avgO = b.avgO || 1.80;
-f = f.slice();
-f[8] = avgO; f[9] = 1.95; f[10] = avgO; f[11] = 1.95; f[12] = avgO;
-f[14] = b.mainLine || 2.5;
-}
 const hS = f[18], aS = f[19], hH = f[22], aH = f[23];
-const minEu = (f[16] && f[17]) ? Math.min(f[16], f[17]) : null;
 const bj = toBjObj(f[1], f[2], f[0]);
 const bkKey = `${f[0]}|${f[1]}|${f[5]}|${f[6]}`;
+const lv = LIVE_MAP[bkKey] || null;
+const bkObj = BK_MAP[bkKey] || null;
+const b3ou = lv?.b365?.ouC, dkou = lv?.dk?.ouC;
+const hasLiveOu = !!((b3ou && b3ou[0] > 1 && b3ou[2] > 1) || (dkou && dkou[0] > 1 && dkou[2] > 1));
+const bkOuRow = Array.isArray(bkObj?.ou) ? (Array.isArray(bkObj.ou[0]) ? bkObj.ou[0] : bkObj.ou) : null;
+const hasBkOu = !!(bkOuRow && bkOuRow[1] > 1 && bkOuRow[2] > 1);
+const isTemplateEst = (f[8] != null && f[9] === 1.92 && f[11] === 1.92 && f[8] === f[10] && f[8] === f[12]);
+const hasRealOdds = (f[8] != null && !isTemplateEst) || hasLiveOu || hasBkOu;
+let bO = f[8], bU = f[9], aO = f[10], aU = f[11], mO = f[12], pO = f[13], estLine = f[14], ah = f[15], euH = f[16], euA = f[17];
+if (isTemplateEst || f[8] == null) {
+if (hasLiveOu || hasBkOu) {
+bO = (b3ou?.[1] === 2.5 && b3ou?.[0]) ? b3ou[0] : ((dkou?.[1] === 2.5 && dkou?.[0]) ? dkou[0] : (bkOuRow?.[1] > 1 ? bkOuRow[1] : null));
+bU = (b3ou?.[1] === 2.5 && b3ou?.[2]) ? b3ou[2] : ((dkou?.[1] === 2.5 && dkou?.[2]) ? dkou[2] : (bkOuRow?.[2] > 1 ? bkOuRow[2] : null));
+aO = bO; aU = bU; mO = bO;
+if (bO > 1 && bU > 1) { pO = +((1 / bO) / (1 / bO + 1 / bU)).toFixed(4); }
+else if (dkou && dkou[0] > 1 && dkou[2] > 1 && dkou[1] != null) {
+const pL = (1 / dkou[0]) / (1 / dkou[0] + 1 / dkou[2]);
+pO = +_lineToPOv25(dkou[1], pL).toFixed(4);
+} else { pO = null; }
+estLine = dkou?.[1] ?? b3ou?.[1] ?? (pO != null ? fairMainLine(pO) : null);
+const euC = lv?.b365?.euC || lv?.dk?.euC || [];
+if (euC[0] > 1 && euC[2] > 1) { euH = euC[0]; euA = euC[2]; }
+if (lv?.dk?.ahC?.[1] != null) ah = lv.dk.ahC[1];
+} else {
+bO = null; bU = null; aO = null; aU = null; mO = null; pO = null; estLine = null;
+}
+}
+const minEu = (euH && euA) ? Math.min(euH, euA) : null;
 const ftStr = FT_RESULTS[bkKey] || null;
 const htStr = HT_RESULTS[bkKey] || null;
 const postponed = (ftStr === "POSTPONED");
@@ -1409,20 +1430,20 @@ htH = hp[0]; htA = hp[1]; htTot = htH + htA; htBreakHit = htTot >= 1;
 if (done) { shH = Math.max(0, hg - htH); shA = Math.max(0, ag - htA); shTot = shH + shA; shScore = `${shH}-${shA}`; shHit = shTot >= 1; }
 }
 }
-const bkObj = BK_MAP[bkKey] || null;
 const b3Eu = bkObj?.eu?.find(x => Array.isArray(x) && x[0] === "Bet365");
 const avgEu = bkObj?.eu?.find(x => Array.isArray(x) && x[0] === "全市场均值");
+const euDValInit = lv?.b365?.euC?.[1] ?? lv?.dk?.euC?.[1] ?? b3Eu?.[2] ?? avgEu?.[2] ?? null;
 const base = {
-idx, hasOdds: true, lg:f[0], date:f[1], time:f[2], bjDate: bj.bjDate, bjTime: bj.bjShort, bjClock: bj.bjTime,
+idx, hasOdds: hasRealOdds, hasRealOdds, lg:f[0], date:f[1], time:f[2], bjDate: bj.bjDate, bjTime: bj.bjShort, bjClock: bj.bjTime,
 isWk: !!f[3], hour:f[4], home:f[5], away:f[6], homeCn:cn(f[5]), awayCn:cn(f[6]), ref:f[7]||"",
-bO:f[8], bU:f[9], aO:f[10], aU:f[11], mO:f[12], pO:f[13], estLine:f[14], ah:f[15], euH:f[16], euA:f[17],
-euD: b3Eu?.[2] ?? avgEu?.[2] ?? null, minEu,
+bO, bU, aO, aU, mO, pO, estLine, ah, euH, euA,
+euD: euDValInit, minEu,
 hRk: hS?hS[0]:null, hP: hS?hS[1]:null, hGF: hS?hS[2]:null, hGA: hS?hS[3]:null, hST: hS?hS[4]:null, hSTA: hS?hS[5]:null, hXG: hS?hS[6]:null, hXGA: hS?hS[7]:null, hOv26: hS?hS[8]:null, hL5: hS?hS[9]:"", hL5g: hS?hS[10]:null,
 aRk: aS?aS[0]:null, aP: aS?aS[1]:null, aGF: aS?aS[2]:null, aGA: aS?aS[3]:null, aST: aS?aS[4]:null, aSTA: aS?aS[5]:null, aXG: aS?aS[6]:null, aXGA: aS?aS[7]:null, aOv26: aS?aS[8]:null, aL5: aS?aS[9]:"", aL5g: aS?aS[10]:null,
 hTag: f[20]||"", aTag: f[21]||"",
 hHistOv: hH?hH[0]:null, hHistMWin: hH?hH[1]:null, hHistMRoi: hH?hH[2]:null, hHistLine: hH?hH[3]:null, hHist3: hH?hH[4]:"",
 aHistOv: aH?aH[0]:null, aHistMWin: aH?aH[1]:null, aHistMRoi: aH?aH[2]:null, aHistLine: aH?aH[3]:null, aHist3: aH?aH[4]:"",
-bk: bkObj, live: LIVE_MAP[bkKey] || null, bkKey, dp: null, liveO: null, liveU: null,
+bk: bkObj, live: lv, bkKey, dp: null, liveO: null, liveU: null,
 done, postponed, ft: ftStr, hg, ag, tot, over25, ht: htStr, htH, htA, htTot, htBreakHit, shH, shA, shTot, shScore, shHit, htFirstMin: (HT_FIRST_MIN[bkKey] ?? null), goalTimeline: (GOAL_TIMELINE[bkKey] ?? null), mRes: null
 };
 computeMainLineDp(base);
@@ -1592,6 +1613,7 @@ try { localStorage.setItem(LOCK_STORAGE_KEY, JSON.stringify(LOCKED_EV_MAP)); } c
 function ensurePickLocked(m) {
 if (!m || !m.bkKey || !m.ev) return;
 if (CUP_BAN_LG.has(m.lg)) return;
+if (m.hasRealOdds === false || (!m.hasOdds && !(m.live?.b365?.ouC || m.live?.dk?.ouC || m.bk?.ou))) return;
 const saved = LOCKED_EV_MAP[m.bkKey];
 const hasAnyRec = !!(m.ev.isRec || m.ev.htBreak?.isHtBreak || m.ev.shBreak?.isShBreak);
 if (saved && (saved.isRec || saved.htBreak?.isHtBreak || saved.shBreak?.isShBreak)) {
@@ -1694,7 +1716,7 @@ shH = Math.max(0, hg - htH); shA = Math.max(0, ag - htA); shTot = shH + shA; shS
 }
 }
 const base = {
-idx: 1000 + i, hasOdds: !!(bO && bU), round: n[1], lg, date: bjDate, time: bjClock, bjDate, bjTime: bjDate.slice(5) + " " + bjClock, bjClock,
+idx: 1000 + i, hasOdds: !!((bO && bU) || (dkou && dkou[0] > 1 && dkou[2] > 1)), hasRealOdds: !!((bO && bU) || (dkou && dkou[0] > 1 && dkou[2] > 1)), round: n[1], lg, date: bjDate, time: bjClock, bjDate, bjTime: bjDate.slice(5) + " " + bjClock, bjClock,
 isWk, hour, home, away, homeCn: hCn, awayCn: aCn, ref: "",
 bO, bU, aO: bO, aU: bU, mO: bO, pO, estLine, ah, euH: euC[0]||null, euD: euC[1]||null, euA: euC[2]||null, minEu,
 hRk: hS?hS[0]:null, hGF: hS?hS[2]:null, hGA: hS?hS[3]:null, hST: hS?hS[4]:null, hSTA: hS?hS[5]:null, hXG: hS?hS[6]:null, hXGA: hS?hS[7]:null, hOv26: hS?hS[8]:null, hL5: hS?hS[9]:"", hL5g: hS?hS[10]:null,
@@ -5958,6 +5980,7 @@ const JC3_RULES = [
 ];
 window.evalJingcai3Plus = function(m) {
 if (!m || !m.ev || CUP_BAN_LG.has(m.lg)) return null;
+if (m.hasRealOdds === false || (!m.hasOdds && !(m.live?.b365?.ouC || m.live?.dk?.ouC || m.bk?.ou))) return null;
 const ev = m.ev;
 if (ev.hIsHole || ev.aIsHole) return null;
 const htCodes = ev.htBreak?.codes || [];
