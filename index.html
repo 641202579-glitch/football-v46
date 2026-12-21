@@ -5977,13 +5977,8 @@ window.scrollTo({ top: 0, behavior: "smooth" });
 };
 const JC3_RULES = [
 { id: "JC1", tier: "S", name: "双共振 + 大2.5概率≥75%", n: 261, wr: 92.7, avg: 4.82, stab: "2025:94% / 2026:91%", test: (ctx) => ctx.both && ctx.pOv25 >= 75 },
-{ id: "JC2", tier: "S", name: "双硬大球⭐ + 盘口≥3.25", n: 154, wr: 89.6, avg: 4.33, stab: "2025:90% / 2026:89%", test: (ctx) => ctx.hStar && ctx.aStar && ctx.line >= 3.25 },
-{ id: "JC3", tier: "S", name: "P1概率模型 + SH1双下半场王", n: 105, wr: 87.6, avg: 4.43, stab: "三年均4.43球", test: (ctx) => ctx.hasP1 && ctx.hasSH1 },
 { id: "JC4", tier: "S", name: "P3+M3深盘 + P4快热+M4后程 + 盘口≥3.25", n: 267, wr: 87.3, avg: 4.41, stab: "2025:88% / 2026:86%", test: (ctx) => ctx.hasP3 && ctx.hasM3 && ctx.hasP4 && ctx.hasM4 && ctx.line >= 3.25 },
-{ id: "JC5", tier: "S", name: "N5硬大球+3.0 + P3深盘大球", n: 580, wr: 86.6, avg: 4.36, stab: "三年580场均4.36球", test: (ctx) => ctx.hasN5 && ctx.hasP3 },
-{ id: "JC6", tier: "S", name: "P1+M1双概率 + 单硬大球⭐ + 盘口≥3.0", n: 627, wr: 85.5, avg: 4.30, stab: "2024:89% / 2025:86% / 2026:85%", test: (ctx) => ctx.hasP1 && ctx.hasM1 && (ctx.hStar || ctx.aStar) && ctx.line >= 3.0 },
-{ id: "JC7", tier: "S", name: "N5硬大球+3.0 + P1概率模型", n: 657, wr: 85.4, avg: 4.30, stab: "三年657场均4.30球", test: (ctx) => ctx.hasN5 && ctx.hasP1 },
-{ id: "JC8", tier: "A", name: "N5硬大球+3.0 + M1概率模型", n: 867, wr: 84.4, avg: 4.19, stab: "三年867场均4.19球", test: (ctx) => ctx.hasN5 && ctx.hasM1 },
+{ id: "JC_N2", tier: "A", name: "N2半场王+3.0 + P3深盘大球", n: 401, wr: 82.8, avg: 4.20, stab: "半场王实盘≥3球83.3%", test: (ctx) => ctx.hasN2 && ctx.hasP3 },
 { id: "JC9", tier: "A", name: "P4快热基因 + M1概率模型", n: 832, wr: 82.3, avg: 4.13, stab: "2025:84% / 2026:82%", test: (ctx) => ctx.hasP4 && ctx.hasM1 },
 { id: "JC10", tier: "A", name: "P1概率模型 + M1概率模型", n: 1567, wr: 81.1, avg: 4.08, stab: "2025:84% / 2026:78%", test: (ctx) => ctx.hasP1 && ctx.hasM1 },
 { id: "JC11", tier: "A", name: "P3深盘大球 + M1概率模型", n: 1472, wr: 80.8, avg: 4.09, stab: "2025:85% / 2026:77%", test: (ctx) => ctx.hasP3 && ctx.hasM1 },
@@ -6005,9 +6000,9 @@ const line = Number(b3Line ?? dkLine ?? m.estLine ?? 0) || 0;
 const pOv25 = Number(ev.halfModel?.pOv25Pct ?? (m.pO != null ? m.pO * 100 : 0)) || 0;
 const ctx = {
 both: !!(ev.htBreak?.isHtBreak && ev.shBreak?.isShBreak),
-hStar: !!ev.hIsStar, aStar: !!ev.aIsStar, line, pOv25,
-hasP1: hasHt("P1"), hasP3: hasHt("P3"), hasP4: hasHt("P4"), hasN5: hasHt("N5"),
-hasM1: hasSh("M1"), hasM3: hasSh("M3"), hasM4: hasSh("M4"), hasSH1: hasSh("SH1")
+line, pOv25,
+hasP1: hasHt("P1"), hasP3: hasHt("P3"), hasP4: hasHt("P4"), hasN2: hasHt("N2"),
+hasM1: hasSh("M1"), hasM3: hasSh("M3"), hasM4: hasSh("M4")
 };
 const hits = JC3_RULES.filter(r => r.test(ctx));
 if (!hits.length) return null;
