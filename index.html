@@ -2093,7 +2093,7 @@ var curDay = "ALL";
 function buildWeek7Extra() {
 const _seenNextCn = new Set();
 const _nextSorted = APP_DATA.next
-.filter(n => n[2] >= YESTERDAY_BJ_ISO && n[2] <= WEEK7_MAX_ISO)
+.filter(n => n[2] <= WEEK7_MAX_ISO)
 .slice()
 .sort((a, b) => {
 const ka = `${a[0]}|${a[2]}|${a[4]}|${a[5]}`, kb = `${b[0]}|${b[2]}|${b[4]}|${b[5]}`;
@@ -2187,8 +2187,9 @@ WEEK7_EXTRA = buildWeek7Extra();
 ALL_WEEK7 = [...FIXTURES, ...WEEK7_EXTRA];
 ALL_BY_IDX = {};
 ALL_WEEK7.forEach(x => ALL_BY_IDX[x.idx] = x);
-TODAY_POOL = ALL_WEEK7.filter(x => x.bjDate >= YESTERDAY_BJ_ISO && x.bjDate <= PLUS3_BJ_ISO);
-TODAY_WINDOW_DATES = [-1, 0, 1, 2, 3, 4, 5].map(d => shiftBjIso(NOW_BJ_ISO, d));
+const HIST3_BJ_ISO = shiftBjIso(NOW_BJ_ISO, -3);
+TODAY_POOL = ALL_WEEK7.filter(x => x.bjDate >= HIST3_BJ_ISO && x.bjDate <= PLUS3_BJ_ISO);
+TODAY_WINDOW_DATES = [-3, -2, -1, 0, 1, 2, 3, 4, 5].map(d => shiftBjIso(NOW_BJ_ISO, d));
 TODAY_DATES = TODAY_WINDOW_DATES;
 ACTIVE_TODAY_DAY = TODAY_POOL.some(x => x.bjDate === NOW_BJ_ISO && (x.ev.isRec || x.ev.htBreak?.isHtBreak || x.ev.shBreak?.isShBreak)) ? NOW_BJ_ISO : "ALL";
 if (!keepCurDay || (curDay !== "ALL" && !TODAY_DATES.includes(curDay))) {
@@ -2916,6 +2917,7 @@ const diffDays = Math.round((dt.getTime() - nowMs) / 86400000);
 const mmdd = d.slice(5);
 if (diffDays === 0) return `今日 ${mmdd}${wk}`;
 if (diffDays === -1) return `昨日 ${mmdd}${wk}`;
+if (diffDays === -2) return `前日 ${mmdd}${wk}`;
 if (diffDays === 1) return `明日 ${mmdd}${wk}`;
 return `${mmdd}${wk}`;
 }
@@ -2946,8 +2948,53 @@ const allShPct = allSh.length ? (100 * allShW / allSh.length).toFixed(1) : "0.0"
 const backTarget = (ACTIVE_TODAY_DAY && ACTIVE_TODAY_DAY !== "DONE") ? ACTIVE_TODAY_DAY : (TODAY_DATES[TODAY_DATES.length - 1] || "ALL");
 const stripEl = document.getElementById("yesterdayRecapStrip");
 if (stripEl) {
-stripEl.innerHTML = "";
-stripEl.style.display = "none";
+const yDate = YESTERDAY_BJ_ISO;
+const yRows = ALL_WEEK7.filter(x => x.bjDate === yDate && (x.ev?.isRec || x.ev?.htBreak?.isHtBreak || x.ev?.shBreak?.isShBreak));
+const yHcp = (typeof window.getHcpMatches === "function" ? (window.getHcpMatches() || []) : []).filter(hm => hm.date === yDate);
+const chips = [];
+let yW = 0, yL = 0, yP = 0;
+yRows.forEach(x => {
+  const be = typeof getBestSingleEntry === "function" ? getBestSingleEntry(x) : null;
+  let tag = "", hit = null;
+  if (be) {
+    tag = be.half === "HT" ? "上半场破蛋" : "下半场破蛋";
+    hit = x.done ? (be.half === "HT" ? x.htBreakHit : x.shHit) : null;
+  } else if (x.ev?.isRec) {
+    tag = `大${x.estLine ?? 2.5}`;
+    if (x.done) { const o = pickOutcome(x); hit = o === "WIN" ? true : (o === "LOSE" ? false : "PUSH"); }
+  }
+  if (hit === true) yW++; else if (hit === false) yL++; else if (hit === "PUSH") yP++;
+  const resBadge = hit === true ? "🔴红" : (hit === false ? "🟢黑" : (hit === "PUSH" ? "➖走" : "⏳待赛"));
+  chips.push(`<span onclick="openDetail(${x.idx})" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #fecdd3;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;color:#1e293b;">[${x.lg}] ${x.homeCn} vs ${x.awayCn} · <span style="color:#9f1224;">${tag}</span> ${x.done ? `<b>${x.ft}</b>` : ""} ${resBadge}</span>`);
+});
+yHcp.forEach(hm => {
+  const ev = typeof window.evalHcpAuto === "function" ? window.evalHcpAuto(hm) : null;
+  let resBadge = "⏳待赛";
+  if (ev && ev.done) {
+    if (ev.dirRes === "WIN") { yW++; resBadge = "🔴红"; }
+    else if (ev.dirRes === "LOSE") { yL++; resBadge = "🟢黑"; }
+    else if (ev.dirRes === "PUSH") { yP++; resBadge = "➖走"; }
+  }
+  chips.push(`<span onclick="switchTab('handicap')" style="cursor:pointer;display:inline-flex;align-items:center;gap:4px;background:#fff;border:1px solid #bfdbfe;border-radius:999px;padding:3px 10px;font-size:12px;font-weight:700;color:#1e293b;">[${hm.lg}] ${hm.home_cn || hm.home} vs ${hm.away_cn || hm.away} · <span style="color:#1d4ed8;">${hm.logic} ${hm.dir_text}</span> ${ev?.done ? `<b>${ev.ft}</b>` : ""} ${resBadge}</span>`);
+});
+if (chips.length) {
+  const yDec = yW + yL;
+  const yStat = yDec ? `${yW}红${yL}黑${yP ? yP + "走" : ""}（胜率 ${(100 * yW / yDec).toFixed(1)}%）` : `共 ${chips.length} 场`;
+  stripEl.innerHTML = `<div style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;">
+    <div style="display:flex;flex-direction:column;gap:6px;flex:1;min-width:260px;">
+      <div style="font-size:13px;font-weight:900;color:#9f1224;">📜 昨日（${yDate.slice(5)}）全部引擎推荐回顾（永久保留 · ${yStat}）</div>
+      <div style="display:flex;flex-wrap:wrap;gap:6px;">${chips.join("")}</div>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn-primary" style="font-size:12px;padding:6px 14px;" onclick="curTier='PICK';setTodayDay('${yDate}');">查看昨日赛程</button>
+      <button class="btn-primary" style="font-size:12px;padding:6px 14px;background:#1e293b !important;" onclick="switchTab('verify');">全部历史验证 →</button>
+    </div>
+  </div>`;
+  stripEl.style.display = "block";
+} else {
+  stripEl.innerHTML = "";
+  stripEl.style.display = "none";
+}
 }
 const pool = getTodayBase();
 const recList = pool.filter(x => x.ev.isRec);
@@ -3055,7 +3102,7 @@ const sub = d === "ALL" ? TODAY_POOL : TODAY_POOL.filter(x => x.bjDate === d);
 const htC = sub.filter(x => x.ev.htBreak?.isHtBreak).length;
 const shC = sub.filter(x => x.ev.shBreak?.isShBreak).length;
 const lbl = d === "ALL"
-? `📅 近7日全部·昨今明+周末 (${htC}上+${shC}下)`
+? `📅 全部日期·含近3日历史 (${htC}上+${shC}下)`
 : (sub.length ? `${dayFriendly(d)} (${htC}上+${shC}下)` : `${dayFriendly(d)} (休赛)`);
 return `<button class="pill ${d===curDay?'active':''}" onclick="setTodayDay('${d}')">${lbl}</button>`;
 }).join("");
@@ -9831,6 +9878,8 @@ observer.observe(document.body, { childList: true, subtree: true });
         const diff = Math.round((d1 - d0) / 86400000);
         if (diff === 1) return "明天";
         if (diff === 2) return "后天";
+        if (diff === -1) return "昨天";
+        if (diff === -2) return "前天";
       } catch (e) {}
     }
     return iso.slice(5);
@@ -9997,10 +10046,92 @@ observer.observe(document.body, { childList: true, subtree: true });
 
     candidates.sort((a, b) => (b.score - a.score) || (a.date + a.clock).localeCompare(b.date + b.clock));
 
+    // Build recent settled recommendations (NEVER delete past picks!)
+    const settledList = [];
+    const settledMatchedHcp = new Set();
+    const minHistIso = (typeof shiftBjIso === "function") ? shiftBjIso(nowIso, -7) : "2026-12-26";
+    const srcAll = (typeof ALL_WEEK7 !== "undefined" && ALL_WEEK7.length) ? ALL_WEEK7 : TODAY_POOL;
+    const doneHcpByPair = [];
+    hcpList.forEach(hm => {
+      const ev = (typeof window.evalHcpAuto === "function") ? window.evalHcpAuto(hm) : null;
+      if (!ev || !ev.done) return;
+      if (hm.date && hm.date < minHistIso) return;
+      doneHcpByPair.push({ hm, ev, hn: normNm(hm.home_cn || hm.home), an: normNm(hm.away_cn || hm.away) });
+    });
+    srcAll.forEach(m => {
+      if (!m || !m.done) return;
+      if (m.bjDate && m.bjDate < minHistIso) return;
+      const ev = m.ev || {};
+      const htOk = !!(ev.htBreak && ev.htBreak.isHtBreak);
+      const shOk = !!(ev.shBreak && ev.shBreak.isShBreak);
+      const recOk = !!ev.isRec;
+      const mHn = normNm(m.homeCn || m.home), mAn = normNm(m.awayCn || m.away);
+      const hcpHit = doneHcpByPair.find(h =>
+        h.hm.lg === m.lg && h.hm.date === m.bjDate &&
+        ((h.hn && mHn && (h.hn.includes(mHn) || mHn.includes(h.hn))) &&
+         (h.an && mAn && (h.an.includes(mAn) || mAn.includes(h.an))))
+      );
+      if (hcpHit) settledMatchedHcp.add(hcpHit.hm);
+      if (!htOk && !shOk && !recOk && !hcpHit) return;
+      const engines = [], tags = [];
+      let wins = 0, totalDec = 0;
+      if (htOk) {
+        engines.push("HT");
+        const ok = !!m.htBreakHit; totalDec++; if (ok) wins++;
+        tags.push({ cls: ok ? "v4-tag-red" : "v4-tag-green", txt: `⚡上半场破蛋 ${ok ? "🔴命中" : "🟢未中"}` });
+      }
+      if (shOk) {
+        engines.push("SH");
+        const ok = !!m.shHit; totalDec++; if (ok) wins++;
+        tags.push({ cls: ok ? "v4-tag-red" : "v4-tag-green", txt: `🚀下半场破蛋 ${ok ? "🔴命中" : "🟢未中"}` });
+      }
+      if (recOk) {
+        engines.push("OU");
+        const o = typeof pickOutcome === "function" ? pickOutcome(m) : "";
+        if (o === "WIN") { totalDec++; wins++; } else if (o === "LOSE") { totalDec++; }
+        tags.push({ cls: o === "WIN" ? "v4-tag-red" : (o === "LOSE" ? "v4-tag-green" : "v4-tag-amber"), txt: `⚽大${m.estLine ?? 2.5} ${o === "WIN" ? "🔴命中" : (o === "LOSE" ? "🟢未中" : "➖走")}` });
+      }
+      if (hcpHit) {
+        engines.push("HCP");
+        const dr = hcpHit.ev?.dirRes;
+        if (dr === "WIN") { totalDec++; wins++; } else if (dr === "LOSE") { totalDec++; }
+        tags.push({ cls: dr === "WIN" ? "v4-tag-red" : (dr === "LOSE" ? "v4-tag-green" : "v4-tag-amber"), txt: `📊${hcpHit.hm.logic} ${hcpHit.hm.dir_text} ${dr === "WIN" ? "🔴命中" : (dr === "LOSE" ? "🟢未中" : "➖走")}` });
+      }
+      settledList.push({
+        type: "MATCH", idx: m.idx, lg: m.lg, date: m.bjDate, clock: m.bjClock || "00:00",
+        homeCn: m.homeCn || (typeof cn === "function" ? cn(m.home) : m.home),
+        awayCn: m.awayCn || (typeof cn === "function" ? cn(m.away) : m.away),
+        hLogo: (typeof APP_DATA !== "undefined" && APP_DATA.logos && (APP_DATA.logos[m.home] || APP_DATA.logos[m.homeCn])) || "",
+        aLogo: (typeof APP_DATA !== "undefined" && APP_DATA.logos && (APP_DATA.logos[m.away] || APP_DATA.logos[m.awayCn])) || "",
+        engines, tags: tags.slice(0, 4),
+        isSettled: true, ft: m.ft || "—", ht: m.ht || "",
+        allHit: totalDec > 0 && wins === totalDec,
+        anyHit: wins > 0,
+      });
+    });
+    doneHcpByPair.forEach(h => {
+      if (settledMatchedHcp.has(h.hm)) return;
+      const dr = h.ev?.dirRes;
+      settledList.push({
+        type: "HCP", lg: h.hm.lg, date: h.hm.date, clock: h.hm.kickoff_time || "00:00",
+        homeCn: h.hm.home_cn || h.hm.home, awayCn: h.hm.away_cn || h.hm.away,
+        hLogo: h.hm.home_logo || "", aLogo: h.hm.away_logo || "",
+        engines: ["HCP"],
+        tags: [
+          { cls: "v4-tag-blue", txt: `📊${h.hm.logic} ${h.ev?.pick?.title || h.hm.dir_text}` },
+          { cls: dr === "WIN" ? "v4-tag-red" : (dr === "LOSE" ? "v4-tag-green" : "v4-tag-amber"), txt: dr === "WIN" ? "🔴实盘命中" : (dr === "LOSE" ? "🟢未中" : "➖走盘") }
+        ],
+        isSettled: true, ft: h.ev?.ft || h.hm.ft || "—", ht: h.ev?.ht || h.hm.ht_score || "",
+        allHit: dr === "WIN", anyHit: dr === "WIN",
+      });
+    });
+    settledList.sort((a, b) => (b.date + b.clock).localeCompare(a.date + a.clock));
+
     let shownPicks = candidates;
     if (v4PickMode === "TODAY") shownPicks = candidates.filter(c => c.date === nowIso);
     else if (v4PickMode === "RESONANCE") shownPicks = candidates.filter(c => c.isResonance);
-    const topPicks = shownPicks.slice(0, 6);
+    else if (v4PickMode === "SETTLED") shownPicks = settledList;
+    const topPicks = shownPicks.slice(0, v4PickMode === "SETTLED" ? 8 : 6);
 
     const todayCandCnt = candidates.filter(c => c.date === nowIso).length;
     const resCandCnt = candidates.filter(c => c.isResonance).length;
@@ -10010,7 +10141,18 @@ observer.observe(document.body, { childList: true, subtree: true });
       const clickAttr = p.type === "MATCH"
         ? `onclick="window.openDetail(${p.idx})"`
         : `onclick="window.switchTab('handicap')"`;
-      const engLabel = p.engines.length >= 2 ? `${p.engines.length}引擎共振` : (p.type === "HCP" ? "去深盘单" : "核心单推");
+      const engLabel = p.isSettled
+        ? (p.ht ? `半场 ${p.ht}` : "已完赛")
+        : (p.engines.length >= 2 ? `${p.engines.length}引擎共振` : (p.type === "HCP" ? "去深盘单" : "核心单推"));
+      const rightHtml = p.isSettled
+        ? `<div class="v4-pick-score" style="min-width:64px;">
+            <div class="v4-pick-score-num num" style="font-size:16px;color:${p.anyHit ? '#c81e32' : '#059669'};">${esc(p.ft)}</div>
+            <div class="v4-pick-score-lbl">${esc(engLabel)}</div>
+          </div>`
+        : `<div class="v4-pick-score">
+            <div class="v4-pick-score-num num">${p.score}</div>
+            <div class="v4-pick-score-lbl">${engLabel}</div>
+          </div>`;
       return `<div class="v4-pick-card" ${clickAttr}>
         <div class="v4-pick-left">
           <div class="v4-pick-meta">
@@ -10026,12 +10168,9 @@ observer.observe(document.body, { childList: true, subtree: true });
           </div>
           <div class="v4-pick-tags">${p.tags.map(t => `<span class="v4-tag ${t.cls}">${esc(t.txt)}</span>`).join("")}</div>
         </div>
-        <div class="v4-pick-score">
-          <div class="v4-pick-score-num num">${p.score}</div>
-          <div class="v4-pick-score-lbl">${engLabel}</div>
-        </div>
+        ${rightHtml}
       </div>`;
-    }).join("") : `<div style="padding:20px;text-align:center;color:var(--muted);font-size:12.5px;">当前筛选下暂无待开赛推荐，可切换「全部待赛」查看未来 7 天稳胆。</div>`;
+    }).join("") : `<div style="padding:20px;text-align:center;color:var(--muted);font-size:12.5px;">当前筛选下暂无记录，可切换「全部待赛」或「昨日/已完赛」查看。</div>`;
 
     // 2. Build unified cross-module real-world ledger
     if (typeof rebuildVerifyRows === "function") rebuildVerifyRows();
@@ -10125,6 +10264,7 @@ observer.observe(document.body, { childList: true, subtree: true });
               <button class="v4-mpill ${v4PickMode === "ALL" ? "active" : ""}" onclick="window.setV4PickMode('ALL')">全部待赛 (${candidates.length})</button>
               <button class="v4-mpill ${v4PickMode === "TODAY" ? "active" : ""}" onclick="window.setV4PickMode('TODAY')">今日 (${todayCandCnt})</button>
               <button class="v4-mpill ${v4PickMode === "RESONANCE" ? "active" : ""}" onclick="window.setV4PickMode('RESONANCE')">共振精选 (${resCandCnt})</button>
+              <button class="v4-mpill ${v4PickMode === "SETTLED" ? "active" : ""}" onclick="window.setV4PickMode('SETTLED')">📜 昨日/已完赛 (${settledList.length})</button>
             </div>
           </div>
           <div class="v4-pick-list">${picksHtml}</div>
